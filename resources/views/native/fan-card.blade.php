@@ -29,16 +29,7 @@
                 </row>
 
                 @if ($qr)
-                    {{-- Dark on white whatever the theme: scanners need the contrast. --}}
-                    <column class="rounded-xl bg-white" a11y-label="QR code of your profile: {{ $card['url'] }}">
-                        @foreach ($qr as $runs)
-                            <row>
-                                @foreach ($runs as [$dark, $length])
-                                    <rect :width="$length * $module" :height="$module" bg="{{ $dark ? '#0a0b0e' : '#ffffff' }}" />
-                                @endforeach
-                            </row>
-                        @endforeach
-                    </column>
+                    @include('native.partials.qr', ['label' => 'QR code of the profile: '.$card['url']])
                     <text class="text-sm text-theme-on-surface-variant text-center">A friend scans this with Koma to open your profile.</text>
                 @endif
 

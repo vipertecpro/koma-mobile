@@ -59,6 +59,11 @@ class Me extends Screen
         $this->navigate('/me/card');
     }
 
+    public function openSettings(): void
+    {
+        $this->navigate('/me/settings');
+    }
+
     public function compose(): void
     {
         $this->navigate('/compose');

@@ -62,7 +62,7 @@
                         <divider />
                         <list-item headline="Two-step sign-in" :trailingText="! empty($me['two_factor']) ? 'On' : 'Off'" leadingIcon="lock" />
                     </column>
-                    <text class="text-xs text-theme-on-surface-variant">Edit your profile and security settings on the web for now.</text>
+                    <list-item headline="Settings" supporting="Profile, email, password and security" leadingIcon="settings" trailingIcon="chevron_right" containerColor="transparent" @press="openSettings" />
                 </column>
             @endif
 
