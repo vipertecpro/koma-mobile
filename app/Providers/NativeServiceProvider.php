@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
 use Native\Mobile\Providers\BiometricsServiceProvider;
+use Native\Mobile\Providers\CameraServiceProvider;
 use Native\Mobile\Providers\GeolocationServiceProvider;
 use Native\Mobile\Providers\ScannerServiceProvider;
 use Native\Mobile\Providers\SecureStorageServiceProvider;
@@ -54,6 +55,8 @@ class NativeServiceProvider extends ServiceProvider
             ScannerServiceProvider::class,
             // Face ID / fingerprint for the app lock.
             BiometricsServiceProvider::class,
+            CameraServiceProvider::class,
+
         ];
     }
 }

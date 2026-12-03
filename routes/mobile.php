@@ -1,11 +1,16 @@
 <?php
 
 use App\Native\Layouts\AppLayout;
+use App\NativeComponents\CharacterShow;
+use App\NativeComponents\Episode;
 use App\NativeComponents\Home;
 use App\NativeComponents\Locked;
 use App\NativeComponents\Login;
 use App\NativeComponents\Me;
+use App\NativeComponents\PostCreate;
+use App\NativeComponents\PostShow;
 use App\NativeComponents\SeriesBrowse;
+use App\NativeComponents\SeriesShow;
 use App\NativeComponents\WebShell;
 use Illuminate\Support\Facades\Route;
 
@@ -25,6 +30,7 @@ use Illuminate\Support\Facades\Route;
 Route::pattern('handle', '[A-Za-z0-9_.]+');
 Route::pattern('slug', '[A-Za-z0-9-]+');
 Route::pattern('number', '[0-9]{1,5}');
+Route::pattern('post', '[0-9]{1,12}');
 
 Route::native('/login', Login::class)->middleware('signed-out')->name('login');
 Route::native('/locked', Locked::class)->middleware('signed-in')->name('locked');
@@ -33,6 +39,11 @@ Route::nativeGroup(AppLayout::class, function () {
     Route::native('/', Home::class)->middleware('unlocked')->name('home');
 
     Route::native('/series', SeriesBrowse::class)->middleware(['signed-in', 'unlocked'])->name('series.index');
+    Route::native('/series/{slug}', SeriesShow::class)->middleware(['signed-in', 'unlocked'])->name('series.show');
+    Route::native('/series/{slug}/episodes/{number}', Episode::class)->middleware(['signed-in', 'unlocked'])->name('episodes.show');
+    Route::native('/characters/{slug}', CharacterShow::class)->middleware(['signed-in', 'unlocked'])->name('characters.show');
+    Route::native('/p/{post}', PostShow::class)->middleware(['signed-in', 'unlocked'])->name('posts.show');
+    Route::native('/compose', PostCreate::class)->middleware(['signed-in', 'unlocked'])->name('posts.create');
     Route::native('/me', Me::class)->middleware(['signed-in', 'unlocked'])->name('me');
 });
 

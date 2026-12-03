@@ -6,7 +6,7 @@
     $facts = implode(' · ', array_filter([
         \App\Native\Ui::format($series['format'] ?? null),
         is_int($series['year'] ?? null) ? (string) $series['year'] : null,
-        ! empty($series['episodes_count']) ? $series['episodes_count'].' episodes' : null,
+        ! empty($series['episodes_count']) ? \App\Native\Ui::plural('episode', (int) $series['episodes_count']) : null,
         $score ? '★ '.$score : null,
     ]));
 @endphp
@@ -27,7 +27,7 @@
             @if (! empty($featured['synopsis']))
                 <text class="text-sm text-theme-on-surface" :max-lines="4">{{ $featured['synopsis'] }}</text>
             @endif
-            <button label="Open the series" icon-trailing="forward" class="w-full" @press="openFeatured" />
+            <button label="Open the series" class="w-full" @press="openFeatured" />
         </column>
     </column>
 @endif

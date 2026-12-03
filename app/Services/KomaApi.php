@@ -12,7 +12,6 @@ use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -479,7 +478,7 @@ class KomaApi
      * their location. A rejected field (an unreadable picture, an episode that doesn't exist)
      * is an InvalidInput naming it.
      *
-     * @param  list<UploadedFile>  $photos
+     * @param  list<string>  $photos  Paths of pictures on the phone, already checked by the composer.
      * @param  list<string>  $alts
      * @return array<string, mixed> The new post.
      */
@@ -488,7 +487,7 @@ class KomaApi
         $parts = [['name' => 'body', 'contents' => $body]];
 
         foreach ($photos as $index => $photo) {
-            $parts[] = ['name' => 'photos[]', 'contents' => fopen($photo->getRealPath(), 'r'), 'filename' => 'picture-'.($index + 1)];
+            $parts[] = ['name' => 'photos[]', 'contents' => fopen($photo, 'r'), 'filename' => 'picture-'.($index + 1).'.'.(pathinfo($photo, PATHINFO_EXTENSION) ?: 'jpg')];
             $parts[] = ['name' => 'alts[]', 'contents' => $alts[$index] ?? ''];
         }
         if ($series !== null) {

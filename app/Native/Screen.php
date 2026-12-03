@@ -176,6 +176,32 @@ abstract class Screen extends NativeComponent
         return $route !== null && in_array($route->getName(), ['login', 'locked'], true) === false ? $path : $default;
     }
 
+    /**
+     * Keeps what the fan is writing (a post, a comment) for this account, so a lost connection or
+     * an expired sign-in never loses it. Signing out on purpose flushes the session, drafts too.
+     *
+     * @param  array<string, mixed>  $draft
+     */
+    protected function keepDraft(string $key, array $draft): void
+    {
+        session()->put('koma.drafts.'.$key, ['handle' => session('koma.handle'), 'draft' => $draft]);
+    }
+
+    /** @return array<string, mixed>|null A draft kept by this account, never another's. */
+    protected function draft(string $key): ?array
+    {
+        $kept = session('koma.drafts.'.$key);
+
+        return is_array($kept) && ($kept['handle'] ?? null) === session('koma.handle') && is_array($kept['draft'] ?? null)
+            ? $kept['draft']
+            : null;
+    }
+
+    protected function dropDraft(string $key): void
+    {
+        session()->forget('koma.drafts.'.$key);
+    }
+
     private function signedOut(Unauthenticated $e): void
     {
         $this->tokens()->forget();

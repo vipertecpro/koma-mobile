@@ -175,11 +175,9 @@ return [
 
     'permissions' => [
         'NSCameraUsageDescription' => 'Koma uses the camera to scan a friend\'s fan card.',
+        'NSPhotoLibraryUsageDescription' => 'Koma opens your photos only to add the ones you pick to a post.',
         'NSFaceIDUsageDescription' => 'Koma uses Face ID to unlock the app when you turn the app lock on.',
         'NSLocationWhenInUseUsageDescription' => 'Koma measures how far you are from places in a story. Your location stays on this phone.',
-        // 'NSCameraUsageDescription' => 'Used to take a profile photo.',
-        // 'NSMicrophoneUsageDescription' => 'Used to record audio with your videos.',
-        // 'NSPhotoLibraryUsageDescription' => 'Used to select photos for your post.',
     ],
 
     /*

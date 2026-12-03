@@ -71,6 +71,14 @@ trait ListsPosts
             : null;
     }
 
+    /** "Show anyway" on a covered spoiler: the post's own screen, asking the API to uncover it. */
+    public function revealPost(int $id): void
+    {
+        if (collect($this->posts)->contains('id', $id)) {
+            $this->navigate('/p/'.$id, ['show' => true]);
+        }
+    }
+
     public function closePicture(): void
     {
         $this->picture = null;
@@ -116,6 +124,13 @@ trait ListsPosts
         if ($deleted === true) {
             $this->posts = array_values(array_filter($this->posts, fn (array $line) => ($line['id'] ?? null) !== $post));
             $this->say('Your post is deleted.');
+            $this->postDeleted($post);
         }
+    }
+
+    /** After the API deleted one of the fan's posts. The post's own screen leaves; lists stay. */
+    protected function postDeleted(int $id): void
+    {
+        //
     }
 }

@@ -62,7 +62,7 @@
             <text font="sans-bold" class="text-xs text-[{{ $colour }}]">ネタバレ注意</text>
             <text font="sans-bold" class="text-base text-theme-on-surface">Spoiler for {{ $what }}</text>
             <text class="text-sm text-theme-on-surface-variant">{{ $count > 0 ? 'Text and '.($count === 1 ? 'a picture' : $count.' pictures').", covered until you've seen it." : "Covered until you've seen it." }}</text>
-            <pressable @navigate="'/p/' . $id, ['show' => true]" a11y-label="Show the spoiler anyway" class="self-start py-1">
+            <pressable @press="revealPost({{ $id }})" a11y-label="Show the spoiler anyway" class="self-start py-1">
                 <row class="gap-1 items-center">
                     <icon :ios="\App\Native\Ui::sf('visibility')" :android="\App\Native\Ui::material('visibility')" :size="16" class="text-theme-accent" />
                     <text font="sans-semibold" class="text-sm text-theme-accent">Show anyway</text>

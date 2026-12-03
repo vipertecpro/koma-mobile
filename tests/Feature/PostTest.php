@@ -2,14 +2,37 @@
 
 namespace Tests\Feature;
 
+use App\NativeComponents\PostCreate;
+use App\NativeComponents\PostShow;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
-use Inertia\Testing\AssertableInertia as Assert;
+use Native\Mobile\Events\Alert\ButtonPressed;
+use Native\Mobile\Events\Gallery\MediaSelected;
+use Native\Mobile\Testing\Native;
 use Tests\TestCase;
 
 class PostTest extends TestCase
 {
+    /** Where the gallery picker puts its copies, as on a phone. */
+    private string $gallery;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->gallery = storage_path('framework/testing/koma-phone/Gallery');
+        File::ensureDirectoryExists($this->gallery);
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory(dirname($this->gallery));
+
+        parent::tearDown();
+    }
+
     public function test_an_episode_lists_its_posts_with_pictures_on_the_api_host(): void
     {
         Http::fake([
@@ -20,36 +43,41 @@ class PostTest extends TestCase
             'api.koma.example/api/v1/series/starlight-relay' => Http::response($this->detail()),
         ]);
 
-        $this->signIn()
-            ->get('/series/starlight-relay/episodes/2')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('series/Episode')
-                ->where('posts.0.id', 7)
-                ->where('posts.0.pictures.0.url', 'https://api.koma.example/storage/posts/abc.jpg')
-                ->where('posts.0.author.avatar_url', 'https://api.koma.example/storage/avatars/12-hikari.jpg')
-                ->where('posts.1.covered', true)
-                ->where('posts.1.body', null)
-                ->where('older', 5)
-            );
+        $screen = $this->signIn();
+        $screen = Native::visit('/series/starlight-relay/episodes/2')
+            ->assertSee('That ending!')
+            ->assertSee('Spoiler for Starlight Relay episode 2')
+            ->assertSee('Older posts')
+            ->assertSet('older', 5);
+
+        $this->assertSame('https://api.koma.example/storage/posts/abc.jpg', $screen->get('posts')[0]['pictures'][0]['url']);
+        $this->assertNull($screen->get('posts')[1]['body']);
+
+        $screen->tap('Show the spoiler anyway')->assertNavigatedTo('/p/6');
     }
 
     public function test_the_composer_sends_words_pictures_and_the_episode_to_the_api(): void
     {
         Http::fake([
+            'api.koma.example/api/v1/series/starlight-relay' => Http::response($this->detail()),
             'api.koma.example/api/v1/posts' => Http::response($this->apiPost(9, covered: false)),
         ]);
+        $picture = $this->picked('sketch.png');
 
-        $this->signIn('koma_mine')
-            ->post('/posts', [
-                'body' => 'That ending!',
-                'photos' => [UploadedFile::fake()->image('sketch.png', 400, 300)],
-                'alts' => ['A sketch'],
-                'series' => 'starlight-relay',
-                'episode' => 2,
-                'spoiler' => '1',
-            ])
-            ->assertRedirect('/p/9');
+        $this->signIn('koma_mine');
+        $screen = Native::test(PostCreate::class, data: ['series' => 'starlight-relay', 'episode' => 2])
+            ->assertSee('About Starlight Relay · Episode 2')
+            ->input('body', 'That ending!')
+            ->tap('Add pictures')
+            ->assertMediaPicked(fn (array $p) => $p['multiple'] === true)
+            ->emitNative(MediaSelected::class, ['success' => true, 'files' => [['path' => $picture, 'latitude' => 35.68, 'longitude' => 139.72]], 'count' => 1])
+            ->assertSee('Picture 1')
+            ->call('describe', 0)
+            ->input('alt', 'A sketch')
+            ->call('saveDescription')
+            ->call('toggleSpoiler', true)
+            ->tap('Post')
+            ->assertReplacedWith('/p/9');
 
         Http::assertSent(function (Request $request) {
             $parts = collect($request->data())->keyBy('name');
@@ -59,52 +87,161 @@ class PostTest extends TestCase
                 && $request->hasHeader('Authorization', 'Bearer koma_mine')
                 && $parts['body']['contents'] === 'That ending!'
                 && $parts['alts[]']['contents'] === 'A sketch'
+                && $parts['series']['contents'] === 'starlight-relay'
                 && $parts['episode']['contents'] === '2'
                 && $parts['spoiler']['contents'] === '1'
-                && $parts->has('photos[]');
+                && $parts->has('photos[]')
+                && ! $parts->has('latitude') && ! $parts->has('longitude');
         });
+
+        // The picker's copy of the photo doesn't stay on the phone, and the draft is gone.
+        $this->assertFileDoesNotExist($picture);
+        $this->assertNull(session('koma.drafts.post.starlight-relay.2'));
+        $screen->assertSet('pictures', []);
     }
 
-    public function test_the_apis_reason_for_refusing_a_post_comes_back_to_the_composer(): void
+    public function test_only_pictures_from_the_picker_that_are_images_are_kept(): void
+    {
+        $elsewhere = dirname($this->gallery).'/secret.png';
+        File::put($elsewhere, File::get($this->picked('a.png')));
+        File::put($this->gallery.'/notes.png', 'not a picture');
+
+        $this->signIn();
+        $screen = Native::test(PostCreate::class)
+            ->tap('Add pictures')
+            ->emitNative(MediaSelected::class, ['success' => true, 'files' => [
+                ['path' => $elsewhere],
+                ['path' => $this->gallery.'/notes.png'],
+                ['path' => $this->gallery.'/../secret.png'],
+                ['path' => $this->gallery.'/missing.jpg'],
+            ], 'count' => 4]);
+
+        $screen->assertSet('pictures', [])
+            ->assertNativeCalled('Dialog.Toast', fn (array $payload) => str_starts_with($payload['message'], 'Up to 4 pictures'));
+    }
+
+    public function test_a_post_can_have_four_pictures(): void
+    {
+        $files = array_map(fn (int $n) => ['path' => $this->picked("p{$n}.png")], range(1, 5));
+
+        $this->signIn();
+        Native::test(PostCreate::class)
+            ->tap('Add pictures')
+            ->emitNative(MediaSelected::class, ['success' => true, 'files' => $files, 'count' => 5])
+            ->assertSee('Picture 4')
+            ->assertDontSee('Picture 5')
+            ->assertDontSee('Add more pictures');
+
+        // The fifth isn't kept on the phone either.
+        $this->assertFileDoesNotExist($files[4]['path']);
+    }
+
+    public function test_an_empty_post_never_reaches_the_api(): void
+    {
+        Http::fake();
+
+        $this->signIn();
+        Native::test(PostCreate::class)
+            ->tap('Post')
+            ->assertSee('Write something or add a picture.')
+            ->assertNoNavigation();
+
+        Http::assertNothingSent();
+    }
+
+    public function test_the_apis_reason_for_refusing_a_post_comes_back_and_the_words_stay(): void
     {
         Http::fake([
+            'api.koma.example/api/v1/series/starlight-relay' => Http::response($this->detail()),
             'api.koma.example/api/v1/posts' => Http::response([
                 'message' => 'Invalid',
                 'errors' => ['episode' => ['Starlight Relay has no episode 40 yet.']],
             ], 422),
         ]);
 
-        $this->signIn()
-            ->from('/create')
-            ->post('/posts', ['body' => 'Hi', 'series' => 'starlight-relay', 'episode' => 40])
-            ->assertRedirect('/create')
-            ->assertSessionHasErrors(['episode']);
+        $this->signIn();
+        Native::test(PostCreate::class, data: ['series' => 'starlight-relay', 'episode' => 40])
+            ->input('body', 'Hi')
+            ->tap('Post')
+            ->assertNativeCalled('Dialog.Toast', fn (array $payload) => $payload['message'] === 'Starlight Relay has no episode 40 yet.')
+            ->assertSet('body', 'Hi')
+            ->assertNoNavigation();
+    }
+
+    public function test_an_expired_sign_in_keeps_the_draft_for_when_the_fan_is_back(): void
+    {
+        session()->put('koma.handle', 'mika');
+        Http::fake(['api.koma.example/api/v1/posts' => Http::response(['message' => 'Unauthenticated.'], 401)]);
+
+        $this->signIn();
+        Native::test(PostCreate::class)
+            ->input('body', 'Half a thought')
+            ->tap('Post')
+            ->assertReplacedWith('/login');
+
+        $this->signIn();
+        Native::test(PostCreate::class)->assertSet('body', 'Half a thought');
+
+        // Another account signing in on this phone doesn't get it.
+        session()->put('koma.handle', 'someone-else');
+        Native::test(PostCreate::class)->assertSet('body', '');
     }
 
     public function test_show_anyway_asks_the_api_to_uncover_the_post(): void
     {
         Http::fake([
-            'api.koma.example/api/v1/posts/6*' => Http::response($this->apiPost(6, covered: false)),
+            'api.koma.example/api/v1/posts/6/comments*' => Http::response(['comments' => [], 'next' => null]),
+            'api.koma.example/api/v1/posts/6*' => fn (Request $request) => Http::response($this->apiPost(6, covered: ! str_contains($request->url(), 'show=1'))),
         ]);
 
-        $this->signIn()
-            ->get('/p/6?show=1')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('posts/Show')->where('post.id', 6));
+        $this->signIn();
+        Native::visit('/p/6')
+            ->assertScreen(PostShow::class)
+            ->assertSee('Spoiler for Starlight Relay episode 2')
+            ->assertSee('The comments are covered too')
+            ->tap('Show the spoiler anyway')
+            ->assertSee('That ending!')
+            ->assertSet('reveal', true);
 
         Http::assertSent(fn (Request $request) => $request->url() === 'https://api.koma.example/api/v1/posts/6?show=1');
+        Http::assertSent(fn (Request $request) => $request->url() === 'https://api.koma.example/api/v1/posts/6/comments?show=1');
     }
 
-    public function test_deleting_a_post_goes_back_to_me(): void
+    public function test_deleting_your_post_asks_first_then_goes_back_to_me(): void
     {
         Http::fake([
-            'api.koma.example/api/v1/posts/9' => Http::response(['deleted' => true]),
+            'api.koma.example/api/v1/posts/9/comments*' => Http::response(['comments' => [], 'next' => null]),
+            'api.koma.example/api/v1/posts/9' => fn (Request $request) => $request->method() === 'DELETE'
+                ? Http::response(['deleted' => true])
+                : Http::response([...$this->apiPost(9, covered: false), 'is_own' => true]),
         ]);
 
-        $this->signIn()->delete('/p/9')->assertRedirect('/me');
+        $this->signIn();
+        Native::visit('/p/9')
+            ->tap('Delete post')
+            ->assertNativeCalled('Dialog.Alert')
+            ->emitNative(ButtonPressed::class, ['label' => 'Delete', 'id' => 'delete-post'])
+            ->assertReplacedWith('/me');
 
         Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
             && $request->url() === 'https://api.koma.example/api/v1/posts/9');
+    }
+
+    public function test_an_unknown_post_says_so(): void
+    {
+        Http::fake(['api.koma.example/api/v1/posts/*' => Http::response(['message' => 'Not Found'], 404)]);
+
+        $this->signIn();
+        Native::visit('/p/404')->assertSee("This post isn't on Koma any more, or it was never there.");
+    }
+
+    /** A picture as the gallery picker leaves it: a real image in the app's Gallery folder. */
+    private function picked(string $name): string
+    {
+        $path = $this->gallery.'/'.$name;
+        File::put($path, UploadedFile::fake()->image($name, 40, 30)->getContent());
+
+        return $path;
     }
 
     /** @return array<string, mixed> */
