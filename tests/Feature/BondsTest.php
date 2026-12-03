@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RequireUnlock;
+use App\NativeComponents\Me;
+use App\Services\AppLock;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use Native\Mobile\Events\Biometric\Completed;
+use Native\Mobile\Testing\Native;
 use Tests\TestCase;
 
 class BondsTest extends TestCase
@@ -92,14 +95,14 @@ class BondsTest extends TestCase
             ]),
         ]);
 
-        $this->signIn()
-            ->get('/')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('discover.oshi.character.slug', 'kaguya-shinomiya')
-                ->where('discover.oshi.birthday.days_until', 29)
-                ->has('discover.born_today', 1)
-            );
+        $this->signIn();
+        Native::visit('/')
+            ->assertSee('YOUR 推し')
+            ->assertSee('Kaguya-sama')
+            ->assertSee('29 days to Kaguya’s birthday')
+            ->assertSee('Born today')
+            ->tap('Your 推し, Kaguya Shinomiya')
+            ->assertNavigatedTo('/characters/kaguya-shinomiya');
 
         $this->assertSame('kaguya-shinomiya', $this->reminders->oshi[0]['character']['slug']);
         $this->assertSame(1, $this->reminders->oshi[0]['birthday']['month']);
@@ -164,47 +167,42 @@ class BondsTest extends TestCase
             'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
         ]);
 
-        $this->signIn()->from('/me')->put('/settings/lock', ['enabled' => true])->assertRedirect('/me');
-        $this->visit('/me')->assertOk()->assertJsonPath('props.locked', true);
+        $this->signIn();
+        app(AppLock::class)->enable();
+        app()->instance(RequireUnlock::LAUNCHED, true);
+        Native::visit('/me')->assertNoNavigation()->assertSee('Face ID or fingerprint');
 
         $this->travel(11)->minutes();
-        $this->visit('/me')->assertRedirect('/locked');
-        // A stray POST can't unlock: only one that follows the lock screen.
-        $this->post('/unlock')->assertRedirect('/locked');
-        $this->get('/locked')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Locked'));
-        $this->post('/unlock')->assertRedirect('/me');
-        $this->visit('/me')->assertOk();
-        $this->post('/unlock')->assertRedirect('/locked');
+        Native::visit('/me')->assertReplacedWith('/locked');
+        // Only the answer to the lock screen's own prompt unlocks.
+        Native::visit('/locked')
+            ->emitNative(Completed::class, ['success' => true])
+            ->assertReplacedWith('/me');
+        Native::visit('/me')->assertNoNavigation();
 
-        // Opening the app again is a full page load, and it always asks, however soon.
+        // Opening the app again starts a new launch, and it always asks, however soon.
+        app()->forgetInstance(RequireUnlock::LAUNCHED);
         $this->travel(1)->minutes();
-        $this->get('/me')->assertRedirect('/locked');
-        $this->get('/locked');
-        $this->post('/unlock')->assertRedirect('/me');
+        Native::visit('/me')->assertReplacedWith('/locked');
 
-        $this->put('/settings/lock', ['enabled' => false]);
+        app(AppLock::class)->disable();
         $this->travel(30)->minutes();
-        $this->get('/me')->assertOk()->assertInertia(fn (Assert $page) => $page->where('locked', false));
-    }
-
-    /** A screen change inside the app: an Inertia visit, not a fresh page load. */
-    private function visit(string $uri): TestResponse
-    {
-        $version = app(HandleInertiaRequests::class)->version(request());
-        $response = $this->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => (string) $version])->get($uri);
-        $this->flushHeaders();
-
-        return $response;
+        Native::visit('/me')->assertNoNavigation()->assertSet('lockOn', false);
     }
 
     public function test_signing_out_clears_the_lock_and_the_reminders(): void
     {
-        Http::fake(['api.koma.example/api/v1/tokens/current' => Http::response(null, 204)]);
+        Http::fake([
+            'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
+            'api.koma.example/api/v1/tokens/current' => Http::response(null, 204),
+        ]);
 
-        $this->signIn()->put('/settings/lock', ['enabled' => true]);
-        $this->post('/logout')->assertRedirect('/login');
+        $this->signIn();
+        app(AppLock::class)->enable();
+        app()->instance(RequireUnlock::LAUNCHED, true);
+        Native::test(Me::class)->tap('Sign out')->assertReplacedWith('/login');
 
-        $this->assertNull(session('koma.app_lock'));
+        $this->assertFalse(app(AppLock::class)->enabled());
         $this->assertSame([['character' => null, 'birthday' => null]], $this->reminders->oshi);
     }
 

@@ -2,45 +2,44 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\RequireSignIn;
+use App\NativeComponents\Login;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
-use Inertia\Testing\AssertableInertia as Assert;
+use Native\Mobile\Testing\Native;
+use Native\Mobile\Testing\TestableComponent;
 use Tests\TestCase;
 
 class SignInTest extends TestCase
 {
     public function test_guests_see_the_sign_in_screen(): void
     {
-        $this->get('/login')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Login')
-                ->where('server', 'https://api.koma.example')
-            );
+        Native::visit('/login')
+            ->assertScreen(Login::class)
+            ->assertSee('Sign in')
+            ->assertSee('Server https://api.koma.example');
     }
 
-    public function test_signed_in_fans_who_open_sign_in_go_to_their_profile(): void
-    {
-        $this->signIn()->get('/login')->assertRedirect('/me');
-    }
-
-    public function test_a_successful_sign_in_stores_the_token(): void
+    public function test_a_successful_sign_in_stores_the_token_and_opens_home(): void
     {
         Http::fake([
             'api.koma.example/api/v1/tokens' => Http::response(['token' => 'koma_fresh', 'user' => $this->apiMe()]),
         ]);
 
-        $this->post('/login', ['email' => 'mika@koma.example', 'password' => 'secret-password'])
-            ->assertRedirect('/me')
-            ->assertSessionHasNoErrors();
+        $this->fill(Native::visit('/login'), 'mika@koma.example', 'secret-password')
+            ->press('sign-in')
+            ->assertSet('fieldErrors', [])
+            ->assertReplacedWith('/');
 
         $this->assertSame('koma_fresh', $this->tokens->get());
+        $this->assertSame('mika', session('koma.handle'));
         Http::assertSent(fn (Request $request) => $request->method() === 'POST'
             && $request->url() === 'https://api.koma.example/api/v1/tokens'
             && $request->data() === [
                 'email' => 'mika@koma.example',
                 'password' => 'secret-password',
-                'device_name' => 'Koma mobile (browser)',
+                'device_name' => 'Koma mobile',
             ]);
     }
 
@@ -50,10 +49,26 @@ class SignInTest extends TestCase
             'api.koma.example/api/v1/tokens' => Http::response(['token' => 'koma_fresh', 'user' => $this->apiMe()]),
         ]);
 
-        $this->get('/@hikari')->assertRedirect('/login');
+        // What NativePHP does when a guest opens Series: the guard sends them to sign in.
+        $redirect = app(RequireSignIn::class)->handle(HttpRequest::create('/series'), fn () => response('passed'));
+        $this->assertStringEndsWith('/login', $redirect->headers->get('Location'));
 
-        $this->post('/login', ['email' => 'mika@koma.example', 'password' => 'secret-password'])
-            ->assertRedirect('/@hikari');
+        $this->fill(Native::visit('/login'), 'mika@koma.example', 'secret-password')
+            ->press('sign-in')
+            ->assertReplacedWith('/series');
+    }
+
+    public function test_only_a_screen_in_the_app_counts_as_where_they_were_going(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/tokens' => Http::response(['token' => 'koma_fresh', 'user' => $this->apiMe()]),
+        ]);
+
+        session()->put('url.intended', 'https://elsewhere.example/phish');
+
+        $this->fill(Native::visit('/login'), 'mika@koma.example', 'secret-password')
+            ->press('sign-in')
+            ->assertReplacedWith('/');
     }
 
     public function test_a_422_shows_the_api_field_errors(): void
@@ -65,10 +80,10 @@ class SignInTest extends TestCase
             ], 422),
         ]);
 
-        $this->from('/login')
-            ->post('/login', ['email' => 'mika@koma.example', 'password' => 'wrong'])
-            ->assertRedirect('/login')
-            ->assertSessionHasErrors(['email' => 'These credentials do not match our records.']);
+        $this->fill(Native::visit('/login'), 'mika@koma.example', 'wrong')
+            ->press('sign-in')
+            ->assertSee('These credentials do not match our records.')
+            ->assertNoNavigation();
 
         $this->assertNull($this->tokens->get());
     }
@@ -82,9 +97,9 @@ class SignInTest extends TestCase
             ], 422),
         ]);
 
-        $this->from('/login')
-            ->post('/login', ['email' => 'mika@koma.example', 'password' => 'secret-password'])
-            ->assertSessionHasErrors(['email' => 'The device name is too long.']);
+        $this->fill(Native::visit('/login'), 'mika@koma.example', 'secret-password')
+            ->press('sign-in')
+            ->assertSet('fieldErrors', ['email' => ['The device name is too long.']]);
     }
 
     public function test_two_step_sign_in_asks_for_the_code_then_signs_in_with_it(): void
@@ -96,24 +111,25 @@ class SignInTest extends TestCase
                 'errors' => ['code' => ['Enter the code from your authenticator app.']],
             ], 422));
 
-        $credentials = ['email' => 'mika@koma.example', 'password' => 'secret-password'];
-
-        $this->from('/login')
-            ->post('/login', $credentials)
-            ->assertRedirect('/login')
-            ->assertSessionHasErrors(['code' => 'Enter the code from your authenticator app.'])
-            ->assertSessionDoesntHaveErrors(['email', 'password']);
+        $screen = $this->fill(Native::visit('/login'), 'mika@koma.example', 'secret-password')
+            ->assertDontSee('Authenticator code')
+            ->press('sign-in')
+            ->assertSet('askForCode', true)
+            ->assertSet('fieldErrors', [])
+            ->assertSee('Authenticator code')
+            ->assertSee('Enter the six-digit code from your authenticator app.')
+            ->assertNoNavigation();
         $this->assertNull($this->tokens->get());
 
-        $this->from('/login')
-            ->post('/login', [...$credentials, 'code' => '000000'])
-            ->assertSessionHasErrors('code');
+        $screen->input('code', '000000')
+            ->press('sign-in')
+            ->assertSee('Enter the code from your authenticator app.')
+            ->assertNoNavigation();
         $this->assertNull($this->tokens->get());
 
-        $this->from('/login')
-            ->post('/login', [...$credentials, 'code' => '123456'])
-            ->assertRedirect('/me')
-            ->assertSessionHasNoErrors();
+        $screen->input('code', '123456')
+            ->press('sign-in')
+            ->assertReplacedWith('/');
         $this->assertSame('koma_two_step', $this->tokens->get());
 
         Http::assertSentCount(3);
@@ -126,18 +142,18 @@ class SignInTest extends TestCase
             'api.koma.example/api/v1/tokens' => Http::response(['message' => 'Too Many Attempts.'], 429, ['Retry-After' => '42']),
         ]);
 
-        $this->from('/login')
-            ->post('/login', ['email' => 'mika@koma.example', 'password' => 'secret-password'])
-            ->assertSessionHasErrors(['email' => 'Too many tries. Wait 42 seconds and try again.']);
+        $this->fill(Native::visit('/login'), 'mika@koma.example', 'secret-password')
+            ->press('sign-in')
+            ->assertSee('Too many tries. Wait 42 seconds and try again.');
     }
 
     public function test_an_unreachable_server_is_reported_on_the_form(): void
     {
         Http::fake(['api.koma.example/*' => Http::failedConnection()]);
 
-        $this->from('/login')
-            ->post('/login', ['email' => 'mika@koma.example', 'password' => 'secret-password'])
-            ->assertSessionHasErrors(['email' => "Can't reach Koma's server. Check your connection and try again."]);
+        $this->fill(Native::visit('/login'), 'mika@koma.example', 'secret-password')
+            ->press('sign-in')
+            ->assertSee("Can't reach Koma's server. Check your connection and try again.");
 
         $this->assertNull($this->tokens->get());
     }
@@ -146,10 +162,21 @@ class SignInTest extends TestCase
     {
         Http::fake();
 
-        $this->from('/login')
-            ->post('/login', ['email' => 'not-an-email', 'password' => ''])
-            ->assertSessionHasErrors(['email', 'password']);
+        $screen = $this->fill(Native::visit('/login'), 'not-an-email', '')->press('sign-in');
 
+        $this->assertArrayHasKey('email', $screen->get('fieldErrors'));
+        $this->assertArrayHasKey('password', $screen->get('fieldErrors'));
         Http::assertNothingSent();
+    }
+
+    public function test_the_status_from_the_screen_before_is_shown(): void
+    {
+        Native::test(Login::class, data: ['status' => 'Signed out. See you soon!'])
+            ->assertSee('Signed out. See you soon!');
+    }
+
+    private function fill(TestableComponent $screen, string $email, string $password): TestableComponent
+    {
+        return $screen->input('email', $email)->input('password', $password);
     }
 }

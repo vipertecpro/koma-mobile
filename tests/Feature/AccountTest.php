@@ -2,28 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\NativeComponents\Home;
+use App\NativeComponents\Login;
+use App\NativeComponents\Me;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Inertia\Testing\AssertableInertia as Assert;
+use Native\Mobile\Testing\Native;
 use Tests\TestCase;
 
 class AccountTest extends TestCase
 {
-    public function test_guests_are_sent_to_sign_in(): void
-    {
-        Http::fake();
-
-        $this->get('/me')->assertRedirect('/login');
-
-        Http::assertNothingSent();
-    }
-
     public function test_me_shows_the_signed_in_fans_profile(): void
     {
         Http::fake([
             ...$this->noPosts(),
             'api.koma.example/api/v1/me' => Http::response([
-                'me' => $this->apiMe(),
+                'me' => $this->apiMe(['verified_email' => false]),
                 'profile' => $this->apiProfile([
                     'id' => 7,
                     'name' => 'Mika Hoshino',
@@ -34,20 +28,18 @@ class AccountTest extends TestCase
             ]),
         ]);
 
-        $this->signIn('koma_mine')
-            ->get('/me')
-            ->assertOk()
-            ->assertSessionHas('koma.handle', 'mika')
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Me')
-                ->where('me.email', 'mika@koma.example')
-                ->where('me.avatar_url', 'https://api.koma.example/storage/avatars/7-mika.jpg')
-                ->where('profile.handle', 'mika')
-                ->where('profile.followers_count', 1520)
-                ->where('profile.avatar_url', 'https://api.koma.example/storage/avatars/7-mika.jpg')
-                ->where('profile.cover_url', null)
-            );
+        $screen = $this->signIn('koma_mine')
+            ->visitMe()
+            ->assertNavTitle('Me')
+            ->assertSee('Mika Hoshino')
+            ->assertSee('@mika')
+            ->assertSee('1,520')
+            ->assertSee('mika@koma.example · Not verified')
+            ->assertSee('Your fan card')
+            ->assertSee('Sign out');
 
+        $this->assertSame('https://api.koma.example/storage/avatars/7-mika.jpg', $screen->get('profile')['avatar_url']);
+        $this->assertSame('mika', session('koma.handle'));
         Http::assertSent(fn (Request $request) => $request->url() === 'https://api.koma.example/api/v1/me'
             && $request->hasHeader('Authorization', 'Bearer koma_mine'));
     }
@@ -57,39 +49,44 @@ class AccountTest extends TestCase
         Http::fake(['api.koma.example/api/v1/me' => Http::response(['message' => 'Unauthenticated.'], 401)]);
 
         $this->signIn()
-            ->get('/me')
-            ->assertRedirect('/login')
-            ->assertSessionHas('status', 'You were signed out. Sign in again to carry on.');
+            ->visitMe()
+            ->assertReplacedWith('/login')
+            ->follow()
+            ->assertScreen(Login::class)
+            ->assertSee('You were signed out. Sign in again to carry on.');
 
         $this->assertNull($this->tokens->get());
-        $this->get('/login')->assertOk();
     }
 
-    public function test_me_shows_the_offline_screen_when_the_api_cannot_be_reached(): void
+    public function test_me_says_so_when_the_api_cannot_be_reached(): void
     {
         Http::fake(['api.koma.example/*' => Http::failedConnection()]);
 
         $this->signIn()
-            ->get('/me')
-            ->assertStatus(503)
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Offline')
-                ->where('reason', 'unreachable')
-            );
+            ->visitMe()
+            ->assertSee("Can't reach Koma")
+            ->assertSee('Try again')
+            ->assertNoNavigation();
 
         $this->assertNotNull($this->tokens->get());
     }
 
     public function test_signing_out_revokes_the_token_on_the_server_and_on_the_device(): void
     {
-        Http::fake(['api.koma.example/api/v1/tokens/current' => Http::response(null, 204)]);
+        Http::fake([
+            'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
+            'api.koma.example/api/v1/tokens/current' => Http::response(null, 204),
+        ]);
 
         $this->signIn('koma_mine')
-            ->post('/logout')
-            ->assertRedirect('/login')
-            ->assertSessionHas('status', 'Signed out. See you soon!');
+            ->visitMe()
+            ->tap('Sign out')
+            ->assertReplacedWith('/login')
+            ->follow()
+            ->assertSee('Signed out. See you soon!');
 
         $this->assertNull($this->tokens->get());
+        $this->assertNull(session('koma.handle'));
         Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
             && $request->url() === 'https://api.koma.example/api/v1/tokens/current'
             && $request->hasHeader('Authorization', 'Bearer koma_mine'));
@@ -97,9 +94,11 @@ class AccountTest extends TestCase
 
     public function test_signing_out_while_offline_still_forgets_the_token(): void
     {
-        Http::fake(['api.koma.example/*' => Http::failedConnection()]);
+        Http::fakeSequence('api.koma.example/*')
+            ->push(['me' => $this->apiMe(), 'profile' => $this->apiProfile()])
+            ->pushFailedConnection();
 
-        $this->signIn()->post('/logout')->assertRedirect('/login');
+        $this->signIn()->visitMe()->tap('Sign out')->assertReplacedWith('/login');
 
         $this->assertNull($this->tokens->get());
     }
@@ -111,8 +110,8 @@ class AccountTest extends TestCase
             'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
             'api.koma.example/api/v1/discover' => Http::response([
                 'featured' => null,
-                'continuing' => [['series' => ['id' => 1, 'slug' => 'starlight-relay', 'title' => 'Starlight Relay'], 'progress' => 2]],
-                'popular' => [['id' => 2, 'slug' => 'paper-lantern-club', 'title' => 'Paper Lantern Club']],
+                'continuing' => [['series' => ['id' => 1, 'slug' => 'starlight-relay', 'title' => 'Starlight Relay', 'episodes_count' => 12], 'progress' => 2]],
+                'popular' => [['id' => 2, 'slug' => 'paper-lantern-club', 'title' => 'Paper Lantern Club', 'year' => 2024, 'format' => 'tv']],
                 'airing' => [],
                 'top_rated' => [],
                 'oshi' => null,
@@ -121,15 +120,15 @@ class AccountTest extends TestCase
         ]);
 
         $this->signIn()
-            ->get('/')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Home')
-                ->where('api.online', true)
-                ->where('me.name', 'Mika Hoshino')
-                ->where('discover.continuing.0.progress', 2)
-                ->where('discover.popular.0.slug', 'paper-lantern-club')
-            );
+            ->visitHome()
+            ->assertSee('おかえり · Welcome back')
+            ->assertSee('Mika')
+            ->assertSee('Continue watching')
+            ->assertSee('EP 2 / 12')
+            ->assertSee('Popular on Koma')
+            ->assertSee('2024 · TV')
+            ->tap('Paper Lantern Club')
+            ->assertNavigatedTo('/series/paper-lantern-club');
     }
 
     public function test_home_still_draws_when_the_shelves_fail(): void
@@ -141,12 +140,10 @@ class AccountTest extends TestCase
         ]);
 
         $this->signIn()
-            ->get('/')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('me.name', 'Mika Hoshino')
-                ->where('discover', null)
-            );
+            ->visitHome()
+            ->assertSee('Mika')
+            ->assertSee("Your shelves didn't load")
+            ->assertSet('discover', null);
     }
 
     public function test_home_for_guests_has_no_greeting_and_does_not_ask_who_they_are(): void
@@ -155,9 +152,12 @@ class AccountTest extends TestCase
             'api.koma.example/api/v1/meta' => Http::response(['app' => 'Koma', 'api' => 'v1', 'version' => '0.1.0', 'laravel_rust' => '0.1.4']),
         ]);
 
-        $this->get('/')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('Home')->where('me', null));
+        $this->visitHome()
+            ->assertSee('Every series you love, one panel at a time.')
+            ->assertDontSee('Welcome back')
+            ->assertSet('me', null)
+            ->tap('Sign in')
+            ->assertNavigatedTo('/login');
 
         Http::assertSentCount(1);
     }
@@ -169,8 +169,19 @@ class AccountTest extends TestCase
             'api.koma.example/api/v1/me' => Http::response(['message' => 'Unauthenticated.'], 401),
         ]);
 
-        $this->signIn()->get('/')->assertRedirect('/login');
+        $this->signIn()->visitHome()->assertReplacedWith('/login');
 
         $this->assertNull($this->tokens->get());
+        Http::assertSentCount(2);
+    }
+
+    private function visitMe()
+    {
+        return Native::visit('/me')->assertScreen(Me::class);
+    }
+
+    private function visitHome()
+    {
+        return Native::visit('/')->assertScreen(Home::class);
     }
 }

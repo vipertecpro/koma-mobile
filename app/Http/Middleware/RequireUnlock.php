@@ -8,22 +8,31 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * With the app lock on, a fan who stepped away unlocks before the next screen. A full page load
- * (not an Inertia visit) means the app has just been opened, cold or from a notification, so it
- * always asks: the session outlives the app being closed.
+ * With the app lock on, a fan who stepped away for ten minutes unlocks before the next screen.
+ *
+ * NativePHP runs this on every navigation to a guarded screen. It also asks on the first screen
+ * after the app launches: PHP boots once per launch and stays warm, so "nothing marked launched in
+ * this container yet" means the app has just been opened, and the session (which outlives the app
+ * being closed) can't vouch for whoever is holding the phone now.
  */
 class RequireUnlock
 {
+    /** Bound in the container once this launch has passed the lock. */
+    public const LAUNCHED = 'koma.launched';
+
     public function __construct(private readonly AppLock $lock) {}
 
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->isMethod('GET') && ! $request->header('X-Inertia')) {
+        if (! app()->bound(self::LAUNCHED)) {
+            app()->instance(self::LAUNCHED, true);
             $this->lock->relock();
         }
 
         if ($this->lock->locked()) {
-            return redirect()->guest(route('locked'));
+            redirect()->setIntendedUrl($request->getRequestUri());
+
+            return redirect()->route('locked');
         }
 
         $this->lock->touch();

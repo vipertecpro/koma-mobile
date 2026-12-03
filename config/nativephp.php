@@ -114,12 +114,12 @@ return [
     |
     | The initial URL/path to load when the app starts. This should be a
     | path relative to the app root (e.g., "/dashboard", "/onboarding").
-    | Koma opens on "/shell", the native screen that shows the Inertia app
-    | in a full-screen web view (see routes/mobile.php).
+    | Koma opens on Home, a native screen (see routes/mobile.php). The app
+    | lock and sign-in guards on each screen decide what shows first.
     |
     */
 
-    'start_url' => env('NATIVEPHP_START_URL', '/shell'),
+    'start_url' => env('NATIVEPHP_START_URL', '/'),
 
     /*
     |--------------------------------------------------------------------------

@@ -75,8 +75,11 @@ class TokenStoreTest extends TestCase
             'api.koma.example/api/v1/tokens' => Http::response(['token' => 'koma_phone', 'user' => $this->apiMe()]),
         ]);
 
-        $this->post('/login', ['email' => 'mika@koma.example', 'password' => 'secret-password'])
-            ->assertRedirect('/me');
+        Native::visit('/login')
+            ->input('email', 'mika@koma.example')
+            ->input('password', 'secret-password')
+            ->press('sign-in')
+            ->assertReplacedWith('/');
 
         $bridge->assertCalled('SecureStorage.Set', fn (array $params) => $params['value'] === 'koma_phone');
         Http::assertSent(fn ($request) => $request['device_name'] === 'Koma for iOS');
@@ -92,10 +95,12 @@ class TokenStoreTest extends TestCase
             'api.koma.example/api/v1/tokens/current' => Http::response(null, 204),
         ]);
 
-        $this->from('/login')
-            ->post('/login', ['email' => 'mika@koma.example', 'password' => 'secret-password'])
-            ->assertRedirect('/login')
-            ->assertSessionHasErrors(['email' => "This device couldn't save your sign-in. Try again."]);
+        Native::visit('/login')
+            ->input('email', 'mika@koma.example')
+            ->input('password', 'secret-password')
+            ->press('sign-in')
+            ->assertNoNavigation()
+            ->assertSee("This device couldn't save your sign-in. Try again.");
 
         Http::assertSent(fn ($request) => $request->method() === 'DELETE'
             && $request->hasHeader('Authorization', 'Bearer koma_phone'));

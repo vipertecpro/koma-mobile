@@ -1,0 +1,185 @@
+<?php
+
+namespace App\Native;
+
+use App\Exceptions\Api\ApiFailed;
+use App\Exceptions\Api\InvalidInput;
+use App\Exceptions\Api\NotFound;
+use App\Exceptions\Api\Unauthenticated;
+use App\Services\KomaApi;
+use App\Services\TokenStore;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Native\Mobile\Edge\NativeComponent;
+use Native\Mobile\Facades\Dialog;
+
+/**
+ * What every Koma screen shares: the API, and one way of handling its failures.
+ *
+ * A screen loads what it shows with load(), and a button press does its work with act().
+ *
+ * - load() turns a failure into $failure, which the screen's view draws in place of its content
+ *   (resources/views/native/partials/failure.blade.php): offline with "Try again", not found,
+ *   or signed out with "Sign in".
+ * - act() keeps the screen as it is and says what went wrong: the API's field errors land in
+ *   $fieldErrors for the form to show, anything else is a short toast.
+ *
+ * Either way a 401 (the token was revoked, perhaps from the web app) forgets the token and opens
+ * Sign in, exactly once.
+ */
+abstract class Screen extends NativeComponent
+{
+    /**
+     * Why the content couldn't load, or null when it did.
+     *
+     * @var array{kind: 'offline'|'missing'|'signed_out', message: string, reason: string|null}|null
+     */
+    public ?array $failure = null;
+
+    /** @var array<string, list<string>> The API's messages for each form field it rejected. */
+    public array $fieldErrors = [];
+
+    protected function koma(): KomaApi
+    {
+        return app(KomaApi::class);
+    }
+
+    protected function tokens(): TokenStore
+    {
+        return app(TokenStore::class);
+    }
+
+    /**
+     * Runs a call that loads what the screen shows. On failure it records why in $failure and
+     * returns null, so the view draws the failure instead of half a screen.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $call
+     * @return T|null
+     */
+    protected function load(Closure $call): mixed
+    {
+        $this->failure = null;
+
+        try {
+            return $call();
+        } catch (Unauthenticated $e) {
+            $this->signedOut($e);
+        } catch (NotFound $e) {
+            $this->failure = ['kind' => 'missing', 'message' => $this->missingMessage(), 'reason' => null];
+        } catch (ApiFailed $e) {
+            $this->failure = ['kind' => 'offline', 'message' => $e->getMessage(), 'reason' => $e->reason];
+        }
+
+        return null;
+    }
+
+    /**
+     * Runs a call that the screen can do without: a panel or a rail. It returns null on failure
+     * and leaves the rest of the screen alone. Only a revoked token stops the screen.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $call
+     * @return T|null
+     */
+    protected function optional(Closure $call): mixed
+    {
+        try {
+            return $call();
+        } catch (Unauthenticated $e) {
+            $this->signedOut($e);
+        } catch (ApiFailed) {
+            //
+        }
+
+        return null;
+    }
+
+    /**
+     * Runs what a button press asked for. Field errors go to $fieldErrors; any other failure is a
+     * toast, and the screen stays as it was.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $call
+     * @return T|null
+     */
+    protected function act(Closure $call): mixed
+    {
+        $this->fieldErrors = [];
+
+        try {
+            return $call();
+        } catch (Unauthenticated $e) {
+            $this->signedOut($e);
+        } catch (InvalidInput $e) {
+            $this->fieldErrors = $e->errors ?: ['api' => [$e->getMessage()]];
+            $this->say(collect($this->fieldErrors)->flatten()->first() ?? $e->getMessage());
+        } catch (NotFound) {
+            $this->say("That isn't there any more.");
+        } catch (ApiFailed $e) {
+            $this->say($e->getMessage());
+        }
+
+        return null;
+    }
+
+    /** "Try again" on the failure panel: the screen loads itself again. */
+    public function retry(): void
+    {
+        $this->failure = null;
+        $this->mount();
+    }
+
+    /** "Sign in" on the signed-out panel. */
+    public function signInAgain(): void
+    {
+        $this->replace('/login');
+    }
+
+    /** A short message at the foot of the screen, read out by VoiceOver and TalkBack. */
+    protected function say(string $message): void
+    {
+        Dialog::toast($message);
+    }
+
+    /** The first message the API gave for a field, for the text input's supporting line. */
+    public function error(string $field): ?string
+    {
+        return $this->fieldErrors[$field][0] ?? null;
+    }
+
+    /** What the not-found panel says. Screens about a person or a post say it their own way. */
+    protected function missingMessage(): string
+    {
+        return "This isn't on Koma, or it has been taken down.";
+    }
+
+    /**
+     * Where the fan was going when Sign in or the lock screen stepped in, as a path inside the
+     * app. Only a path that a native screen answers counts; anything else, or nothing, is $default.
+     */
+    protected function pullIntended(string $default): string
+    {
+        $url = session()->pull('url.intended');
+        $path = is_string($url) ? parse_url($url, PHP_URL_PATH) : null;
+
+        if (! is_string($path) || ! str_starts_with($path, '/') || str_starts_with($path, '//')) {
+            return $default;
+        }
+
+        $route = rescue(fn () => Route::getRoutes()->match(Request::create($path)), report: false);
+
+        return $route !== null && in_array($route->getName(), ['login', 'locked'], true) === false ? $path : $default;
+    }
+
+    private function signedOut(Unauthenticated $e): void
+    {
+        $this->tokens()->forget();
+        $this->failure = ['kind' => 'signed_out', 'message' => $e->getMessage(), 'reason' => null];
+        $this->replace('/login', ['status' => $e->getMessage()]);
+    }
+}

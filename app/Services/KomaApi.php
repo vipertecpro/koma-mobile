@@ -14,6 +14,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Koma's Rust API, called from PHP. On a phone this PHP runs on the device, so the request
@@ -43,7 +44,9 @@ class KomaApi
             $response = $this->request()->get('/api/v1/meta');
         } catch (Unreachable $e) {
             return $this->offline($url, $e->reason);
-        } catch (ConnectionException) {
+        } catch (ConnectionException $e) {
+            $this->unreachable($e);
+
             return $this->offline($url, 'unreachable');
         }
 
@@ -688,7 +691,9 @@ class KomaApi
     {
         try {
             $response = $call();
-        } catch (ConnectionException) {
+        } catch (ConnectionException $e) {
+            $this->unreachable($e);
+
             throw new Unreachable;
         }
 
@@ -821,6 +826,12 @@ class KomaApi
     private function baseUrl(): string
     {
         return rtrim((string) config('koma.api.url'), '/');
+    }
+
+    /** What the HTTP client said (DNS, TLS, timeout), for the app's log. Never the token. */
+    private function unreachable(ConnectionException $e): void
+    {
+        Log::warning('Koma API unreachable', ['error' => $e->getMessage()]);
     }
 
     /**

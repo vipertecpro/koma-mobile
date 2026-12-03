@@ -8,10 +8,13 @@ use Tests\TestCase;
 
 class WebShellTest extends TestCase
 {
-    public function test_the_start_screen_is_a_full_screen_web_view_of_the_inertia_app(): void
+    public function test_the_app_opens_on_the_native_home_screen(): void
     {
-        $this->assertSame('/shell', config('nativephp.start_url'));
+        $this->assertSame('/', config('nativephp.start_url'));
+    }
 
+    public function test_the_old_web_view_is_still_reachable_while_screens_move_over(): void
+    {
         Native::visit('/shell')
             ->assertScreen(WebShell::class)
             ->assertElement('webview', fn (array $node) => ($node['props']['php'] ?? null) === true

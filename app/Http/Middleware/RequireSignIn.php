@@ -15,7 +15,11 @@ class RequireSignIn
     public function handle(Request $request, Closure $next): Response
     {
         if ($this->tokens->get() === null) {
-            return redirect()->guest(route('login'));
+            // NativePHP hands the guard a request it built for the screen being opened, so the
+            // way back is that request's path (redirect()->guest() would read the app's own).
+            redirect()->setIntendedUrl($request->getRequestUri());
+
+            return redirect()->route('login');
         }
 
         return $next($request);
