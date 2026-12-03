@@ -126,6 +126,7 @@ class CharacterShow extends Screen implements WearsSeriesColour
 
         if (is_array($bonds)) {
             $this->bonds = $bonds;
+            $this->haptic();
         }
     }
 }

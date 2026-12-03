@@ -239,6 +239,7 @@ class PostCreate extends Screen
         $this->pictures = [];
         $this->body = '';
         $this->dropDraft($this->draftKey());
+        $this->haptic();
         $this->replace('/p/'.$post['id']);
     }
 

@@ -65,6 +65,7 @@ class ProfileTest extends TestCase
             ->tap('Follow')
             ->assertSet('following', true)
             ->assertSee('1,521')
+            ->assertNativeCalled('Device.Vibrate')
             ->tap('Following')
             ->assertSet('following', false)
             ->assertSee('1,520');

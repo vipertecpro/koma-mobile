@@ -92,6 +92,7 @@ class Profile extends Screen
         if (is_bool($now)) {
             $change = $now === $this->following ? 0 : ($now ? 1 : -1);
             $this->following = $now;
+            $this->haptic();
             $this->profile['followers_count'] = max(0, (int) ($this->profile['followers_count'] ?? 0) + $change);
         }
     }

@@ -106,6 +106,7 @@ class Episode extends Screen implements WearsSeriesColour
             $this->watched = true;
             $this->covered = false;
             $this->loadPosts();
+            $this->haptic();
             $this->say('Marked as watched. The discussion is open.');
         }
     }

@@ -194,6 +194,7 @@ class PostShow extends Screen
         $this->spoiler = false;
         $this->dropDraft($this->draftKey());
         $this->bumpCount(1);
+        $this->haptic();
 
         if ($replyingTo === null) {
             $this->comments = [[...$created, 'replies' => $created['replies'] ?? []], ...$this->comments];

@@ -12,6 +12,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Native\Mobile\Edge\NativeComponent;
+use Native\Mobile\Facades\Device;
 use Native\Mobile\Facades\Dialog;
 
 /**
@@ -156,6 +157,12 @@ abstract class Screen extends NativeComponent
     protected function say(string $message): void
     {
         Dialog::toast($message);
+    }
+
+    /** A short haptic tap when something the fan did has worked: a stamp, a follow, a post. */
+    protected function haptic(): void
+    {
+        rescue(fn () => Device::vibrate(), report: false);
     }
 
     /** The first message the API gave for a field, for the text input's supporting line. */

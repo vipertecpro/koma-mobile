@@ -318,6 +318,7 @@ class SeriesShow extends Screen implements WearsSeriesColour
             fn (array $line) => ($line['id'] ?? null) === $place ? [...$line, ...$result] : $line,
             $this->places,
         );
+        $this->haptic();
         $this->say($message);
     }
 }
