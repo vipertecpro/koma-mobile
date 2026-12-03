@@ -2,10 +2,7 @@
 
 namespace App\Exceptions\Api;
 
-use Illuminate\Http\Request;
-use Inertia\Inertia;
 use RuntimeException;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The Rust API couldn't do what was asked. This base class covers answers the app doesn't
@@ -22,18 +19,5 @@ class ApiFailed extends RuntimeException
         string $message = "Koma's server answered with something this app didn't expect.",
     ) {
         parent::__construct($message);
-    }
-
-    public function render(Request $request): Response
-    {
-        if (! $request->isMethod('GET')) {
-            return back()->with('status', $this->getMessage());
-        }
-
-        return Inertia::render('Offline', [
-            'reason' => $this->reason,
-            'status' => $this->status,
-            'message' => $this->getMessage(),
-        ])->toResponse($request)->setStatusCode(503);
     }
 }

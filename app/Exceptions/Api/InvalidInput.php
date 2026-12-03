@@ -2,10 +2,7 @@
 
 namespace App\Exceptions\Api;
 
-use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
-
-/** A 422, with the API's messages for each field it rejected. */
+/** A 422, with the API's messages for each field it rejected. Screens show them (Screen::act). */
 class InvalidInput extends ApiFailed
 {
     /**
@@ -14,10 +11,5 @@ class InvalidInput extends ApiFailed
     public function __construct(string $message, public readonly array $errors)
     {
         parent::__construct('http_error', 422, $message);
-    }
-
-    public function render(Request $request): Response
-    {
-        return back()->withErrors($this->errors ?: ['api' => $this->getMessage()]);
     }
 }

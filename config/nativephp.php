@@ -521,11 +521,10 @@ return [
             'app',
             'resources',
             'routes',
-            'public/build',
         ],
 
         // File extensions to watch for changes
-        'watch_extensions' => ['php', 'blade.php', 'js', 'css', 'ts', 'vue', 'json'],
+        'watch_extensions' => ['php', 'blade.php', 'json'],
     ],
 
     /*

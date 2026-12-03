@@ -8,7 +8,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * A 401: the token was revoked (signed out elsewhere, or by staff), or there isn't one.
- * Forget it and send the fan back to the sign-in screen.
+ * Forget it and send the fan back to the sign-in screen. Screens catch this themselves
+ * (App\Native\Screen); render() is the safety net for one that escapes during navigation.
  */
 class Unauthenticated extends ApiFailed
 {

@@ -2,19 +2,17 @@
     "$schema": "https://getcomposer.org/schema.json",
     "name": "vipertecpro/koma-mobile",
     "type": "project",
-    "description": "Koma mobile: the NativePHP app for Koma, an open-source social network for anime fans.",
+    "description": "Koma mobile: the SuperNative NativePHP app for Koma, an open-source social network for anime fans.",
     "keywords": [
         "laravel",
         "nativephp",
         "mobile",
-        "inertia",
-        "react"
+        "supernative"
     ],
     "license": "MIT",
     "require": {
         "php": "^8.5",
         "bacon/bacon-qr-code": "^3",
-        "inertiajs/inertia-laravel": "^3.8",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "nativephp/mobile": "^4.9",
@@ -53,9 +51,7 @@
             "composer install",
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
             "@php artisan key:generate",
-            "@php artisan migrate --force",
-            "npm install --ignore-scripts",
-            "npm run build"
+            "@php artisan migrate --force"
         ],
         "dev": [
             "Composer\\Config::disableProcessTimeout",
