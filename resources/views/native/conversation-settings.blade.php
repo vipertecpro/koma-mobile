@@ -8,7 +8,7 @@
         <column class="w-full p-4 pb-10 gap-5">
             @if ($group && $admin)
                 <column class="w-full gap-2">
-                    <outlined-text-input ref="name" label="Group name" native:model.blur="name" :max-length="80"
+                    <outlined-text-input ref="name" label="Group name" native:model.blur="name" :max-length="$nameMax"
                         :is-error="isset($fieldErrors['name'])" :supporting="$fieldErrors['name'][0] ?? null" @submit="rename" />
                     <button ref="rename" label="Rename" variant="secondary" class="w-full" @press="rename" />
                 </column>

@@ -14,6 +14,9 @@ trait MessageCalls
     /** The longest text a message may hold, in Unicode code points, as the server counts. */
     public const MESSAGE_MAX = 2000;
 
+    /** The longest group name, as the server's `MAX_NAME` counts it. */
+    public const GROUP_NAME_MAX = 60;
+
     /**
      * @return array{version: string, unread: array{inbox: int, requests: int}}
      */
@@ -167,7 +170,7 @@ trait MessageCalls
                 fn (array $person) => $this->person($person),
                 array_filter($this->records($body, 'contacts'), fn (array $p) => is_string($p['handle'] ?? null)),
             )),
-            'limits' => ['body' => self::MESSAGE_MAX, 'name' => 80, 'members' => 32, ...$limits],
+            'limits' => ['body' => self::MESSAGE_MAX, 'name' => self::GROUP_NAME_MAX, 'members' => 32, ...$limits],
         ];
     }
 

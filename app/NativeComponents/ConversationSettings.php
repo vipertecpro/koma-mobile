@@ -3,6 +3,7 @@
 namespace App\NativeComponents;
 
 use App\Native\Screen;
+use App\Services\KomaApi;
 use Illuminate\View\View;
 use Native\Mobile\Attributes\On;
 use Native\Mobile\Events\Alert\ButtonPressed;
@@ -62,8 +63,8 @@ class ConversationSettings extends Screen
     {
         $name = trim($this->name);
 
-        if ($name === '' || mb_strlen($name) > 80) {
-            $this->fieldErrors = ['name' => ['Up to 80 characters.']];
+        if ($name === '' || mb_strlen($name) > KomaApi::GROUP_NAME_MAX) {
+            $this->fieldErrors = ['name' => ['Up to '.KomaApi::GROUP_NAME_MAX.' characters.']];
 
             return;
         }
@@ -172,7 +173,7 @@ class ConversationSettings extends Screen
 
     public function render(): View
     {
-        return view('native.conversation-settings', ['timers' => self::TIMERS, 'isAdmin' => $this->isAdmin(), 'timer' => $this->timer()]);
+        return view('native.conversation-settings', ['nameMax' => KomaApi::GROUP_NAME_MAX, 'timers' => self::TIMERS, 'isAdmin' => $this->isAdmin(), 'timer' => $this->timer()]);
     }
 
     protected function missingMessage(): string

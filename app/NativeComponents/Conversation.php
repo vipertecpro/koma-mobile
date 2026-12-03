@@ -10,6 +10,7 @@ use App\Exceptions\Api\Unauthenticated;
 use App\Native\Concerns\FollowsPulse;
 use App\Native\Screen;
 use App\Services\KomaApi;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Native\Mobile\Attributes\Poll;
@@ -24,6 +25,8 @@ use Native\Mobile\Attributes\Poll;
  *   client_id, so the server stores it once whatever happened. The outbox is kept as a draft for
  *   this account, so neither a lost connection nor signing in again loses a message.
  * - A request (someone the fan doesn't follow wrote first) shows Accept and Decline instead.
+ * - A disappearing message leaves the screen when its time is up, on the next tick, as the server
+ *   stops sending it then. The catch-up only asks for newer messages, so it can't do that alone.
  */
 class Conversation extends Screen
 {
@@ -83,6 +86,8 @@ class Conversation extends Screen
     #[Poll(6000)]
     public function tick(): void
     {
+        $this->messages = $this->unexpired($this->messages);
+
         // After a 404 (removed from the group) or any other failure, the timer stops asking.
         if ($this->failure === null && $this->conversation !== null && $this->pulseMoved() && $this->catchUp()) {
             $this->caughtUp();
@@ -312,7 +317,21 @@ class Conversation extends Screen
         }
         ksort($byId);
 
-        return array_values($byId);
+        return $this->unexpired(array_values($byId));
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $messages
+     * @return list<array<string, mixed>>
+     */
+    private function unexpired(array $messages): array
+    {
+        $now = now();
+
+        return array_values(array_filter(
+            $messages,
+            fn (array $message) => ! is_string($message['expires_at'] ?? null) || Carbon::parse($message['expires_at'])->isAfter($now),
+        ));
     }
 
     private function markRead(): void

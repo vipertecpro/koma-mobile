@@ -4,7 +4,7 @@
         @include('native.partials.failure')
     @else
         <column class="w-full p-4 pb-10 gap-4">
-            <outlined-text-input ref="name" label="Group name" native:model.blur="name" :max-length="80"
+            <outlined-text-input ref="name" label="Group name" native:model.blur="name" :max-length="$nameMax"
                 :is-error="isset($fieldErrors['name'])" :supporting="$fieldErrors['name'][0] ?? 'Followers join at once; anyone else is invited.'" />
             <button ref="create" :label="$picked === [] ? 'Create group' : 'Create group with '.count($picked)" size="lg" :disabled="$creating" class="w-full" @press="create" />
 

@@ -3,6 +3,7 @@
 namespace App\NativeComponents;
 
 use App\Native\Screen;
+use App\Services\KomaApi;
 use Illuminate\View\View;
 
 /**
@@ -58,8 +59,8 @@ class NewGroup extends Screen
         $name = trim($this->name);
         $handles = array_values(array_filter(array_map(fn (int $i) => $this->contacts[$i]['handle'] ?? null, $this->picked), 'is_string'));
 
-        if ($name === '' || mb_strlen($name) > 80) {
-            $this->fieldErrors = ['name' => ['Give the group a name of up to 80 characters.']];
+        if ($name === '' || mb_strlen($name) > KomaApi::GROUP_NAME_MAX) {
+            $this->fieldErrors = ['name' => ['Give the group a name of up to '.KomaApi::GROUP_NAME_MAX.' characters.']];
 
             return;
         }
@@ -84,6 +85,6 @@ class NewGroup extends Screen
 
     public function render(): View
     {
-        return view('native.new-group');
+        return view('native.new-group', ['nameMax' => KomaApi::GROUP_NAME_MAX]);
     }
 }

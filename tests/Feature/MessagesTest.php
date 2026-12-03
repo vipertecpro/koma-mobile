@@ -124,6 +124,28 @@ class MessagesTest extends TestCase
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/conversations/5/read') && $request['message_id'] === 12);
     }
 
+    public function test_a_disappearing_message_leaves_an_open_conversation_when_its_time_is_up(): void
+    {
+        Http::fake([
+            self::API.'/conversations/pulse' => Http::response(['version' => 'v1', 'unread' => ['inbox' => 0, 'requests' => 0]]),
+            self::API.'/conversations/5/read' => Http::response(['unread' => 0]),
+            self::API.'/conversations/5*' => Http::response($this->apiConversation(5, [
+                [...$this->message(11, 'Gone by lunch', by: 12), 'expires_at' => now()->addMinute()->toIso8601String()],
+                $this->message(12, 'Here to stay', by: 12),
+            ], ['disappear_after' => 86400])),
+        ]);
+
+        $screen = Native::test(Conversation::class, params: ['chat' => 5])
+            ->assertSee('Gone by lunch')
+            ->assertSee('Here to stay');
+
+        // The screen stays open past the message's time: the next tick drops it, as the server has.
+        $this->travel(2)->minutes();
+        $screen->call('tick')
+            ->assertDontSee('Gone by lunch')
+            ->assertSee('Here to stay');
+    }
+
     public function test_a_send_carries_a_client_id_and_a_failed_one_stays_with_a_retry_using_the_same_id(): void
     {
         Http::fake([
@@ -271,6 +293,14 @@ class MessagesTest extends TestCase
             self::API.'/contacts' => Http::response(['contacts' => [$this->apiPerson(12, 'hikari'), $this->apiPerson(13, 'kai')], 'limits' => ['members' => 32]]),
             self::API.'/conversations' => Http::response($this->apiConversation(8, [], ['kind' => 'group', 'title' => 'Frieren club'])),
         ]);
+
+        // The server takes 60 characters for a group name, so the phone stops the 61st first.
+        Native::test(NewGroup::class)
+            ->input('name', str_repeat('長', 61))
+            ->call('toggle', 1)
+            ->press('create')
+            ->assertSee('Give the group a name of up to 60 characters.');
+        Http::assertNotSent(fn (Request $request) => $request->method() === 'POST');
 
         Native::test(NewGroup::class)
             ->input('name', 'Frieren club')
