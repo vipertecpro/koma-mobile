@@ -22,6 +22,9 @@ abstract class TestCase extends BaseTestCase
         // A test that forgets Http::fake() fails instead of calling the real API.
         Http::preventStrayRequests();
 
+        // Pages render without built assets, so the tests don't depend on `npm run build`.
+        $this->withoutVite();
+
         // The same values on every machine, whatever .env says.
         config([
             'koma.api.url' => 'https://api.koma.example',
