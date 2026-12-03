@@ -51,10 +51,28 @@ class PostController extends Controller
         return redirect()->route('posts.show', ['post' => $created['id']]);
     }
 
+    /**
+     * The post, then its comments as soon as the screen is up. "Show older comments" adds the next
+     * page to the list, matching on id; `thread` is only fetched when the screen asks for more of one
+     * thread's replies.
+     */
     public function show(Request $request, int $post, KomaApi $api): Response
     {
+        $reveal = $request->boolean('show');
+        $reading = $request->validate([
+            'before' => ['nullable', 'integer', 'min:1'],
+            'thread' => ['nullable', 'integer', 'min:1'],
+            'after' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $before = isset($reading['before']) ? (int) $reading['before'] : null;
+        $after = isset($reading['after']) ? (int) $reading['after'] : null;
+
         return Inertia::render('posts/Show', [
-            'post' => $api->post($post, $request->boolean('show')),
+            'post' => fn () => $api->post($post, $reveal),
+            'discussion' => Inertia::defer(fn () => $api->comments($post, $before, $reveal))->append('comments', 'id'),
+            'thread' => Inertia::optional(fn () => isset($reading['thread'])
+                ? $api->replies((int) $reading['thread'], $after, $reveal)
+                : null),
         ]);
     }
 

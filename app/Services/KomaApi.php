@@ -445,6 +445,76 @@ class KomaApi
     }
 
     /**
+     * A page of a post's comments, newest first, each with its first replies. Empty while the
+     * post itself is covered for this fan: what people answer to a spoiler gives it away too.
+     *
+     * @return array{comments: list<array<string, mixed>>, next: int|null}
+     */
+    public function comments(int $post, ?int $before = null, bool $reveal = false): array
+    {
+        $body = $this->json(fn () => $this->authorized()->get(
+            "/api/v1/posts/{$post}/comments",
+            array_filter(['before' => $before, 'show' => $reveal ? '1' : null]),
+        ));
+
+        return [
+            'comments' => array_map(fn (array $comment) => $this->commentRecord($comment), $this->records($body, 'comments')),
+            'next' => is_int($body['next'] ?? null) ? $body['next'] : null,
+        ];
+    }
+
+    /**
+     * The next replies in a thread, oldest first, after the reply $after.
+     *
+     * @return array{thread: int, replies: list<array<string, mixed>>, next: int|null}
+     */
+    public function replies(int $thread, ?int $after = null, bool $reveal = false): array
+    {
+        $body = $this->json(fn () => $this->authorized()->get(
+            "/api/v1/comments/{$thread}/replies",
+            array_filter(['after' => $after, 'show' => $reveal ? '1' : null]),
+        ));
+
+        return [
+            'thread' => is_int($body['thread'] ?? null) ? $body['thread'] : $thread,
+            'replies' => array_map(fn (array $reply) => $this->commentRecord($reply), $this->records($body, 'replies')),
+            'next' => is_int($body['next'] ?? null) ? $body['next'] : null,
+        ];
+    }
+
+    /**
+     * Comments on a post. A refused body comes back as an InvalidInput naming the field.
+     *
+     * @return array<string, mixed> The new comment.
+     */
+    public function comment(int $post, string $body, bool $spoiler): array
+    {
+        return $this->commentRecord($this->json(fn () => $this->authorized()->post(
+            "/api/v1/posts/{$post}/comments",
+            ['body' => $body, 'spoiler' => $spoiler],
+        )));
+    }
+
+    /**
+     * Replies to a comment. Replying to a reply joins the same thread.
+     *
+     * @return array<string, mixed> The new reply.
+     */
+    public function reply(int $comment, string $body, bool $spoiler): array
+    {
+        return $this->commentRecord($this->json(fn () => $this->authorized()->post(
+            "/api/v1/comments/{$comment}/replies",
+            ['body' => $body, 'spoiler' => $spoiler],
+        )));
+    }
+
+    /** Deletes the fan's own comment, or one under their post, with its replies. */
+    public function deleteComment(int $id): void
+    {
+        $this->send(fn () => $this->authorized()->delete("/api/v1/comments/{$id}"));
+    }
+
+    /**
      * @param  Closure(): Response  $call
      * @return array{posts: list<array<string, mixed>>, next: int|null}
      */
@@ -481,6 +551,25 @@ class KomaApi
         }, is_array($post['pictures'] ?? null) ? $post['pictures'] : []));
 
         return $post;
+    }
+
+    /**
+     * A comment with its author's avatar on the API's host, and its reply previews the same way.
+     *
+     * @param  array<string, mixed>  $comment
+     * @return array<string, mixed>
+     */
+    private function commentRecord(array $comment): array
+    {
+        if (! is_int($comment['id'] ?? null)) {
+            throw new ApiFailed('bad_payload', 200);
+        }
+
+        $comment['author'] = $this->person(is_array($comment['author'] ?? null) ? $comment['author'] : []);
+        $replies = is_array($comment['replies'] ?? null) ? array_filter($comment['replies'], 'is_array') : [];
+        $comment['replies'] = array_values(array_map(fn (array $reply) => $this->commentRecord($reply), $replies));
+
+        return $comment;
     }
 
     /**

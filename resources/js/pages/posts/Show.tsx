@@ -2,11 +2,12 @@ import { Head, Link } from '@inertiajs/react';
 import { Icon } from '@koma/ui';
 
 import AppShell from '../../components/AppShell';
+import { Discussion } from '../../components/Comments';
 import { PostCard } from '../../components/Post';
-import type { Post } from '../../types';
+import type { Discussion as Comments, Post, Replies } from '../../types';
 
-/** One post on its own screen: where "Show anyway" and shared links lead. */
-export default function Show({ post }: { post: Post }) {
+/** One post on its own screen with its comments: where "Show anyway" and shared links lead. */
+export default function Show({ post, discussion, thread }: { post: Post; discussion?: Comments; thread?: Replies | null }) {
     return (
         <AppShell title="Post" back={`/@${post.author.handle}`}>
             <Head title={`${post.author.name} on Koma`} />
@@ -25,6 +26,7 @@ export default function Show({ post }: { post: Post }) {
                     <Icon name="chevronRight" size={18} />
                 </Link>
             ) : null}
+            <Discussion post={post} discussion={discussion} thread={thread} />
         </AppShell>
     );
 }

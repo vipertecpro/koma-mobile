@@ -15,7 +15,7 @@ The two apps share one design system, `@koma/ui`. Its tokens, fonts and React co
 same in a desktop browser and on a phone. The web repository owns it, and this one keeps a copy in
 [`packages/ui`](packages/ui) (see [The design system](#the-design-system)).
 
-The app now covers milestones M0 to M2 and posts:
+The app now covers milestones M0 to M2, posts and comments:
 
 - Home: a greeting, and an "API status" panel that shows whether the app can reach Koma's Rust
   API. Guests see it too, so a phone can check its connection before anyone signs in.
@@ -28,6 +28,9 @@ The app now covers milestones M0 to M2 and posts:
 - Posts: write one with up to four pictures (each with alt text), tag the series and episode,
   mark it as a spoiler, and read posts on episode pages, profiles and Me. Covered spoilers open
   only when you ask.
+- Comments: under each post, comment and reply in threads, mark a comment as a spoiler, and delete
+  your own comments or ones under your posts. Comments load just after the post; spoiler comments
+  stay covered by the same rule as the post.
 
 Every screen except Home and Sign in needs a signed-in fan; guests are sent to Sign in. A tab bar
 at the bottom switches between Home, Series and Me. Each later milestone adds its own mobile

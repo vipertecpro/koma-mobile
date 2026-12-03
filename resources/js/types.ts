@@ -226,4 +226,36 @@ export interface Post {
     posted_at: string;
     is_own: boolean;
     removed: { at: string; reason: string | null } | null;
+    comments_count: number;
+}
+
+/** A comment or a reply. Image URLs arrive absolute (KomaApi prefixes them). */
+export interface Comment {
+    id: number;
+    post_id: number;
+    parent_id: number | null;
+    author: Post['author'];
+    /** Null while covered by the spoiler shield: the API didn't send it. */
+    body: string | null;
+    spoiler: boolean;
+    covered: boolean;
+    posted_at: string;
+    is_own: boolean;
+    can_delete: boolean;
+    replies_count: number;
+    replies: Comment[];
+    replies_next: number | null;
+}
+
+/** A page of a post's comments, newest first. */
+export interface Discussion {
+    comments: Comment[];
+    next: number | null;
+}
+
+/** A page of one thread's replies, oldest first. */
+export interface Replies {
+    thread: number;
+    replies: Comment[];
+    next: number | null;
 }

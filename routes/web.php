@@ -3,6 +3,8 @@
 use App\Http\Controllers\AppLockController;
 use App\Http\Controllers\BirthdayWishController;
 use App\Http\Controllers\CharacterController;
+use App\Http\Controllers\CommentController;
+use App\Http\Controllers\CommentReplyController;
 use App\Http\Controllers\ConnectionController;
 use App\Http\Controllers\EpisodeController;
 use App\Http\Controllers\FanCardController;
@@ -61,6 +63,11 @@ Route::middleware(['signed-in', 'unlocked'])->group(function () {
     Route::post('/posts', [PostController::class, 'store'])->name('posts.store');
     Route::get('/p/{post}', [PostController::class, 'show'])->whereNumber('post')->name('posts.show');
     Route::delete('/p/{post}', [PostController::class, 'destroy'])->whereNumber('post')->name('posts.destroy');
+    Route::post('/p/{post}/comments', [CommentController::class, 'store'])->whereNumber('post')->name('comments.store');
+    Route::delete('/p/{post}/comments/{comment}', [CommentController::class, 'destroy'])
+        ->whereNumber(['post', 'comment'])->name('comments.destroy');
+    Route::post('/p/{post}/comments/{comment}/replies', [CommentReplyController::class, 'store'])
+        ->whereNumber(['post', 'comment'])->name('replies.store');
 
     Route::get('/characters/{slug}', [CharacterController::class, 'show'])->name('characters.show');
     Route::put('/characters/{slug}/oshi', [OshiController::class, 'update'])->name('oshi.update');
