@@ -1,0 +1,84 @@
+name: Tests
+
+# GitHub Actions is switched off for this repository: the owner's local CI runs these same steps
+# on every push. The file stays as the record of what "passing" means, and works on GitHub once
+# the plugin credentials below exist.
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    tests:
+        name: Tests
+        # The premium NativePHP plugins need credentials to install. The job stays skipped until
+        # the repository variable NATIVEPHP_PLUGINS_CONFIGURED is "true" and the two secrets exist.
+        if: ${{ vars.NATIVEPHP_PLUGINS_CONFIGURED == 'true' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.5'
+                  extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite
+                  coverage: none
+                  tools: composer:v2
+
+            - name: Authenticate with the NativePHP plugin repository
+              env:
+                  PLUGINS_USERNAME: ${{ secrets.NATIVEPHP_PLUGINS_USERNAME }}
+                  PLUGINS_KEY: ${{ secrets.NATIVEPHP_PLUGINS_KEY }}
+              run: composer config --global http-basic.plugins.nativephp.com "$PLUGINS_USERNAME" "$PLUGINS_KEY"
+
+            - name: Install Composer dependencies
+              run: composer install --no-interaction --no-progress
+
+            - name: Prepare environment
+              run: |
+                  cp .env.example .env
+                  php artisan key:generate
+
+            - name: Check code style
+              run: vendor/bin/pint --test
+
+            - name: Run tests
+              run: php artisan test --compact
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 26
+                  cache: npm
+
+            - name: Install npm packages exactly as locked
+              run: npm ci --audit false
+
+            - name: Typecheck
+              run: npm run types:check
+
+            - name: Build assets
+              run: npm run build
+
+            - name: npm advisories
+              run: npm audit --omit=dev
+
+    secrets:
+        name: Secret scan
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+
+            - uses: gitleaks/gitleaks-action@v2
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

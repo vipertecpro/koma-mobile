@@ -1,12 +1,19 @@
 # Koma mobile
 
-This folder is Koma's phone app for iOS and Android. It is a small Laravel (PHP) app built with
+Koma's phone app for iOS and Android. It is a small Laravel (PHP) app built with
 [NativePHP Mobile](https://nativephp.com/docs/mobile/4) 4.9. NativePHP puts a PHP runtime inside a
 native app, so this Laravel app runs on the phone itself.
 
-The rest of the repository is the web app, built with Laravel for Rust. The two apps share one
-design system, `packages/ui` (`@koma/ui`). Its tokens, fonts and React components look the same
-in a desktop browser and on a phone.
+**Koma is two repositories:**
+
+| Repository | What it holds |
+|---|---|
+| [vipertecpro/koma](https://github.com/vipertecpro/koma) | The server: the web app, the JSON API this app calls, The Desk, the database, seeders, benchmarks and the [docs](https://github.com/vipertecpro/koma/tree/main/docs). Built with Laravel for Rust. |
+| vipertecpro/koma-mobile (this one) | The phone app. It has no database of its own worth the name: everything a fan sees comes from the server's API. |
+
+The two apps share one design system, `@koma/ui`. Its tokens, fonts and React components look the
+same in a desktop browser and on a phone. The web repository owns it, and this one keeps a copy in
+[`packages/ui`](packages/ui) (see [The design system](#the-design-system)).
 
 The app now covers milestones M0 to M2 and posts:
 
@@ -24,7 +31,7 @@ The app now covers milestones M0 to M2 and posts:
 
 Every screen except Home and Sign in needs a signed-in fan; guests are sent to Sign in. A tab bar
 at the bottom switches between Home, Series and Me. Each later milestone adds its own mobile
-screens here, next to its web pages.
+screens here, alongside its web pages in the server repository.
 
 ## How a screen gets onto the phone
 
@@ -111,7 +118,8 @@ Signing out revokes the token on the server (`DELETE /api/v1/tokens/current`) an
 here. When any call comes back 401, for example because the token was revoked from the web app,
 the app forgets the token too and opens Sign in.
 
-The server never stores the token itself. `src/actions/tokens.rs` creates `koma_` plus 48 random
+The server never stores the token itself.
+[`src/actions/tokens.rs`](https://github.com/vipertecpro/koma/blob/main/src/actions/tokens.rs) creates `koma_` plus 48 random
 characters, hands that to the app once and keeps only its SHA-256 hash; each request is matched
 by hashing the token it carries. Someone who reads the `api_tokens` table, from a leaked backup
 for example, gets hashes that can't be turned back into working tokens. A plain SHA-256 is enough
@@ -125,7 +133,12 @@ stay out of git.
 
 ## The design system
 
-`package.json` installs `@koma/ui` from `file:../packages/ui`. `.npmrc` sets `install-links=true`,
+`@koma/ui` lives in the web repository, at
+[`packages/ui`](https://github.com/vipertecpro/koma/tree/main/packages/ui). This repository keeps
+a copy in [`packages/ui`](packages/ui), so it builds on its own; `packages/ui/SYNCED_FROM` names
+the web commit it was copied from. Don't edit the copy: change the original, then copy it over.
+
+`package.json` installs `@koma/ui` from `file:packages/ui`. `.npmrc` sets `install-links=true`,
 so npm copies the package into `node_modules` like a published package and installs its own
 dependencies with it, including the `@fontsource` fonts. The app imports three stylesheets and
 some components:
@@ -136,20 +149,33 @@ import '@koma/ui/fonts.css';
 import '@koma/ui/components.css';
 ```
 
-Because it is a copy, changes to `packages/ui` don't show up here until you sync it again
-(`npm install` alone reports "up to date"):
+After changing the original, sync it. With the web repository cloned next to this one
+(`../koma`), or anywhere with `KOMA_DIR=/path/to/koma`:
 
 ```bash
 npm run ui:sync
 ```
+
+That copies `packages/ui` across (`scripts/sync-ui.sh`), reinstalls it (`npm install` alone
+reports "up to date", because the version didn't change), and records the source commit. Commit
+the copy with the change that needs it.
 
 The app doesn't use Tailwind. Its own CSS, `resources/css/app.css`, only lays out the page. The
 colours, fonts and components all come from `@koma/ui`.
 
 ## Run it locally in a browser
 
-You need PHP 8.5, Composer, Node 22 or newer, and [Herd](https://herd.laravel.com). From this
-folder:
+The app needs a Koma server to talk to. Set one up first by following the
+[web repository's README](https://github.com/vipertecpro/koma#readme). It serves
+`https://koma.test`. Clone both side by side:
+
+```bash
+git clone https://github.com/vipertecpro/koma.git
+git clone https://github.com/vipertecpro/koma-mobile.git
+```
+
+You need PHP 8.5, Composer, Node 22 or newer, and [Herd](https://herd.laravel.com). In
+`koma-mobile`:
 
 ```bash
 composer install
@@ -168,9 +194,10 @@ In `.env`, point `KOMA_API_CA` at Herd's CA so PHP trusts `https://koma.test`:
 KOMA_API_CA="/Users/<you>/Library/Application Support/Herd/config/valet/CA/LaravelValetCASelfSigned.pem"
 ```
 
-Start the Rust app from the repository root, then open <https://koma-mobile.test>. The panel
+Start the Rust app in `koma`, then open <https://koma-mobile.test>. The panel
 should say "Connected". Stop the Rust app and press "Check again" to see the offline state.
-Sign in with any fan from the Rust app's seeders.
+Sign in with any fan from the Rust app's seeders, such as `demo@koma.test` (password
+`password`; local seed data only).
 
 For hot reloading while you edit React code, run `npm run dev` next to Herd.
 
@@ -220,7 +247,8 @@ The app ID is `com.vipertecpro.koma`, the version 0.1.0.
 
 Five NativePHP plugins carry the parts only a phone can do. They are listed in
 [`app/Providers/NativeServiceProvider.php`](app/Providers/NativeServiceProvider.php), and
-[docs/07](../docs/07-oshi-birthdays-and-pilgrimage.md) explains the design.
+[docs/07](https://github.com/vipertecpro/koma/blob/main/docs/07-oshi-birthdays-and-pilgrimage.md)
+in the web repository explains the design.
 
 | Plugin | What Koma does with it | Where |
 |---|---|---|

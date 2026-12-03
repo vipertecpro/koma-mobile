@@ -1,0 +1,144 @@
+/*
+ * Koma design tokens.
+ *
+ * Dark is the default: key art reads best on a near-black page, the way a cinema dims the house
+ * lights. A light theme follows the system setting, or `data-theme` on <html> overrides both.
+ *
+ * Colour is quiet on purpose. Surfaces step up in small increments, borders are hairlines, and a
+ * single accent (sakura rose) marks what you can act on, so the posters carry the colour. Status
+ * colours are reserved for status: airing, warnings, errors.
+ *
+ * Every component reads these variables, so a theme is only a change of tokens.
+ */
+
+:root {
+    /* Surfaces, from the page up. */
+    --k-bg: #0a0b0e;
+    --k-bg-raised: #0e1014;
+    --k-surface: #13151a;
+    --k-surface-2: #191c22;
+    --k-surface-3: #22262e;
+    --k-scrim: rgb(10 11 14 / 0.72);
+
+    /* Lines and text. */
+    --k-line: rgb(255 255 255 / 0.075);
+    --k-line-strong: rgb(255 255 255 / 0.14);
+    --k-text: #eef0f3;
+    --k-text-2: #a4aab5;
+    --k-text-3: #6d7380;
+
+    /* The accent: text and icons use --k-accent, filled buttons --k-accent-fill. */
+    --k-accent: #ff6b95;
+    --k-accent-fill: #d92a62;
+    --k-accent-fill-hover: #e6386f;
+    --k-on-accent: #ffffff;
+    --k-accent-soft: rgb(255 107 149 / 0.12);
+
+    /* Status. */
+    --k-airing: #3dd68c;
+    --k-airing-soft: rgb(61 214 140 / 0.12);
+    --k-warn: #f5b942;
+    --k-warn-soft: rgb(245 185 66 / 0.12);
+    --k-danger: #ff6b6b;
+    /* 朱 (shu), the vermilion of a hanko seal: stamps, and the mark of a fan's 推し. */
+    --k-shu: #ef5a48;
+    --k-danger-soft: rgb(255 107 107 / 0.12);
+
+    /* Screentone: the one manga texture we keep, used faintly on hero art and empty states. */
+    --k-tone: rgb(255 255 255 / 0.05);
+
+    /* How a series' colour is used: at full strength for text on dark, darkened on light. */
+    --k-series-ink-mix: 100%;
+    --k-backdrop-opacity: 0.55;
+
+    --k-shadow-1: 0 1px 2px rgb(0 0 0 / 0.35);
+    --k-shadow-2: 0 8px 24px -6px rgb(0 0 0 / 0.55);
+    --k-shadow-pop: 0 18px 48px -12px rgb(0 0 0 / 0.7), 0 0 0 1px var(--k-line-strong);
+    --k-focus: 0 0 0 2px var(--k-bg), 0 0 0 4px var(--k-accent);
+
+    --k-font-sans:
+        'Geist Variable', 'Zen Kaku Gothic New', ui-sans-serif, system-ui, -apple-system, 'Hiragino Sans', sans-serif;
+    --k-font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+    --k-font-jp: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+    --k-font-mincho: 'Shippori Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+
+    --k-r-xs: 4px;
+    --k-r-sm: 6px;
+    --k-r: 10px;
+    --k-r-lg: 14px;
+    --k-r-xl: 20px;
+
+    --k-page: 1280px;
+    --k-gutter: clamp(16px, 4vw, 32px);
+    --k-header: 60px;
+
+    --k-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --k-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --k-fast: 120ms;
+    --k-base: 200ms;
+    --k-slow: 360ms;
+
+    color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme='dark']) {
+        --k-bg: #f6f6f8;
+        --k-bg-raised: #fbfbfc;
+        --k-surface: #ffffff;
+        --k-surface-2: #f2f3f5;
+        --k-surface-3: #e8e9ed;
+        --k-scrim: rgb(246 246 248 / 0.78);
+        --k-line: rgb(17 19 24 / 0.08);
+        --k-line-strong: rgb(17 19 24 / 0.15);
+        --k-text: #111318;
+        --k-text-2: #555b68;
+        --k-text-3: #8a909c;
+        --k-accent: #c8215a;
+        --k-accent-soft: rgb(217 42 98 / 0.09);
+        --k-airing: #12955a;
+        --k-airing-soft: rgb(18 149 90 / 0.1);
+        --k-warn: #a86a00;
+        --k-warn-soft: rgb(168 106 0 / 0.1);
+        --k-danger: #d0312d;
+        --k-shu: #c8372d;
+        --k-danger-soft: rgb(208 49 45 / 0.09);
+        --k-tone: rgb(17 19 24 / 0.06);
+        --k-series-ink-mix: 62%;
+        --k-backdrop-opacity: 0.32;
+        --k-shadow-1: 0 1px 2px rgb(17 19 24 / 0.06);
+        --k-shadow-2: 0 8px 24px -8px rgb(17 19 24 / 0.16);
+        --k-shadow-pop: 0 18px 48px -12px rgb(17 19 24 / 0.22), 0 0 0 1px var(--k-line-strong);
+        color-scheme: light;
+    }
+}
+
+:root[data-theme='light'] {
+    --k-bg: #f6f6f8;
+    --k-bg-raised: #fbfbfc;
+    --k-surface: #ffffff;
+    --k-surface-2: #f2f3f5;
+    --k-surface-3: #e8e9ed;
+    --k-scrim: rgb(246 246 248 / 0.78);
+    --k-line: rgb(17 19 24 / 0.08);
+    --k-line-strong: rgb(17 19 24 / 0.15);
+    --k-text: #111318;
+    --k-text-2: #555b68;
+    --k-text-3: #8a909c;
+    --k-accent: #c8215a;
+    --k-accent-soft: rgb(217 42 98 / 0.09);
+    --k-airing: #12955a;
+    --k-airing-soft: rgb(18 149 90 / 0.1);
+    --k-warn: #a86a00;
+    --k-warn-soft: rgb(168 106 0 / 0.1);
+    --k-danger: #d0312d;
+    --k-shu: #c8372d;
+    --k-danger-soft: rgb(208 49 45 / 0.09);
+    --k-tone: rgb(17 19 24 / 0.06);
+    --k-series-ink-mix: 62%;
+    --k-backdrop-opacity: 0.32;
+    --k-shadow-1: 0 1px 2px rgb(17 19 24 / 0.06);
+    --k-shadow-2: 0 8px 24px -8px rgb(17 19 24 / 0.16);
+    --k-shadow-pop: 0 18px 48px -12px rgb(17 19 24 / 0.22), 0 0 0 1px var(--k-line-strong);
+    color-scheme: light;
+}

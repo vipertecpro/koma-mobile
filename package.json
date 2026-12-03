@@ -10,12 +10,12 @@
         "build": "vite build",
         "dev": "vite",
         "types:check": "tsc --noEmit",
-        "ui:sync": "rm -rf node_modules/@koma/ui && npm install"
+        "ui:sync": "sh scripts/sync-ui.sh && rm -rf node_modules/@koma/ui && npm install"
     },
     "dependencies": {
         "@inertiajs/core": "^3.11.0",
         "@inertiajs/react": "^3.11.0",
-        "@koma/ui": "file:../packages/ui",
+        "@koma/ui": "file:packages/ui",
         "axios": "^1.21.1",
         "react": "^19.3.1",
         "react-dom": "^19.3.1"
