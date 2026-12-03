@@ -24,9 +24,20 @@ class FanCard extends Screen
 
     public bool $scanning = false;
 
+    /** Whose card: null for the fan's own (/me/card), or another fan's handle (/@handle/card). */
+    public ?string $handle = null;
+
     public function mount(): void
     {
-        $this->card = $this->load(fn () => $this->koma()->card()) ?? $this->card;
+        $handle = $this->param('handle');
+        $this->handle = is_string($handle) && $handle !== session('koma.handle') ? $handle : null;
+
+        $this->card = $this->load(fn () => $this->handle === null ? $this->koma()->card() : $this->koma()->userCard($this->handle)) ?? $this->card;
+    }
+
+    protected function missingMessage(): string
+    {
+        return "There's no fan called @{$this->handle} on Koma.";
     }
 
     public function refresh(): void
@@ -36,11 +47,15 @@ class FanCard extends Screen
 
     public function navTitle(): string
     {
-        return 'Fan card';
+        return $this->handle === null ? 'Fan card' : '@'.$this->handle;
     }
 
     public function scan(): void
     {
+        if ($this->handle !== null) {
+            return;
+        }
+
         $this->scanning = true;
 
         Scanner::scan()

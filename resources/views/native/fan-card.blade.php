@@ -12,7 +12,7 @@
         @include('native.partials.failure')
     @elseif ($card)
         <column class="w-full p-4 pb-10 gap-5">
-            <column class="w-full p-5 rounded-2xl bg-theme-surface border border-theme-outline gap-4 items-center" a11y-label="Your fan card">
+            <column class="w-full p-5 rounded-2xl bg-theme-surface border border-theme-outline gap-4 items-center" a11y-label="{{ $handle === null ? 'Your fan card' : 'Fan card of @'.$handle }}">
                 <row class="w-full gap-3 items-center">
                     @if ($avatar)
                         <image :src="$avatar" fit="cover" class="w-[48] h-[48] rounded-full bg-theme-surface-variant" />
@@ -30,7 +30,7 @@
 
                 @if ($qr)
                     @include('native.partials.qr', ['label' => 'QR code of the profile: '.$card['url']])
-                    <text class="text-sm text-theme-on-surface-variant text-center">A friend scans this with Koma to open your profile.</text>
+                    <text class="text-sm text-theme-on-surface-variant text-center">{{ $handle === null ? 'A friend scans this with Koma to open your profile.' : 'Scan this with Koma to open their profile.' }}</text>
                 @endif
 
                 <row class="w-full gap-2">
@@ -44,7 +44,7 @@
             </column>
 
             @if ($oshi && ($oshiPath = Ui::path('/characters/', $oshi['slug'] ?? null)))
-                <pressable @navigate="$oshiPath" a11y-label="Your 推し, {{ $oshi['name'] ?? '' }}" press-opacity="0.85" class="w-full">
+                <pressable @navigate="$oshiPath" a11y-label="{{ $handle === null ? 'Your' : 'Their' }} 推し, {{ $oshi['name'] ?? '' }}" press-opacity="0.85" class="w-full">
                     <row class="w-full p-4 rounded-2xl bg-theme-surface border border-theme-outline gap-4 items-center">
                         @include('native.partials.portrait', ['character' => $oshi, 'w' => 64, 'h' => 80, 'colour' => $oshi['series']['theme_colour'] ?? null])
                         <column class="flex-1 gap-1">
@@ -56,7 +56,9 @@
                 </pressable>
             @endif
 
-            <button :label="$scanning ? 'Scanning…' : 'Scan a friend’s card'" icon="qr" variant="secondary" class="w-full" @press="scan" />
+            @if ($handle === null)
+                <button :label="$scanning ? 'Scanning…' : 'Scan a friend’s card'" icon="qr" variant="secondary" class="w-full" @press="scan" />
+            @endif
         </column>
     @endif
 </refreshable>

@@ -54,6 +54,22 @@ class Profile extends Screen
         return '@'.$this->handle;
     }
 
+    public function openWatchlist(): void
+    {
+        $this->navigate('/@'.$this->handle.'/watchlist');
+    }
+
+    public function openCard(): void
+    {
+        $this->navigate('/@'.$this->handle.'/card');
+    }
+
+    /** Opens their conversation if there is one, or a new message to them. */
+    public function message(): void
+    {
+        $this->navigate('/messages/new', ['to' => $this->handle]);
+    }
+
     public function follow(): void
     {
         $this->changeFollow(true);

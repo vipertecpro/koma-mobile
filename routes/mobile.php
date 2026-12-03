@@ -25,6 +25,7 @@ use App\NativeComponents\SettingsEmail;
 use App\NativeComponents\SettingsPassword;
 use App\NativeComponents\SettingsProfile;
 use App\NativeComponents\SettingsSecurity;
+use App\NativeComponents\Watchlist;
 use App\NativeComponents\Welcome;
 use App\Services\KomaApi;
 use Illuminate\Support\Facades\Route;
@@ -81,6 +82,8 @@ Route::nativeGroup(AppLayout::class, function () {
     Route::native('/me/settings/security', SettingsSecurity::class)->middleware(['signed-in', 'unlocked'])->name('settings.security');
     Route::native('/me/settings/appearance', SettingsAppearance::class)->middleware(['signed-in', 'unlocked'])->name('settings.appearance');
     Route::native('/@{handle}', Profile::class)->middleware(['signed-in', 'unlocked'])->name('profile');
+    Route::native('/@{handle}/watchlist', Watchlist::class)->middleware(['signed-in', 'unlocked'])->name('watchlist');
+    Route::native('/@{handle}/card', FanCard::class)->middleware(['signed-in', 'unlocked'])->name('card.user');
     Route::native('/@{handle}/{direction}', Connections::class)->middleware(['signed-in', 'unlocked'])->name('connections');
 });
 

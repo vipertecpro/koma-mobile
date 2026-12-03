@@ -11,6 +11,11 @@
                 @else
                     <button label="Follow" class="w-full" :disabled="$busy" @press="follow" />
                 @endif
+                <row class="w-full gap-2">
+                    <button ref="message" label="Message" icon="mail" variant="secondary" size="sm" class="flex-1" @press="message" />
+                    <button ref="watchlist" label="Watchlist" variant="secondary" size="sm" class="flex-1" @press="openWatchlist" />
+                    <button ref="card" label="Fan card" icon="qr" variant="secondary" size="sm" class="flex-1" @press="openCard" />
+                </row>
                 @if (! empty($profile['favourite_genres']))
                     <row class="w-full gap-2 flex-wrap">
                         @foreach ($profile['favourite_genres'] as $genre)
