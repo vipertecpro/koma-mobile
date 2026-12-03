@@ -76,6 +76,34 @@ export interface SeriesCard {
     theme_colour: string | null;
     /** Out of 10. */
     score: number | null;
+    /** Where it was made: Japan (anime), China (donghua) or Korea (aeni). */
+    country: 'JP' | 'CN' | 'KR';
+}
+
+export interface BrowseOption {
+    value: string;
+    label: string;
+    hint?: string | null;
+}
+
+/** Browse's menu, as the API's meta publishes it. */
+export interface BrowseMenu {
+    lists: { label: string; query: Partial<Record<keyof BrowseFilters, string>> }[];
+    formats: BrowseOption[];
+    origins: BrowseOption[];
+    statuses: BrowseOption[];
+    genres: string[];
+}
+
+/** The filters the API applied; anything its menu doesn't offer is already dropped. */
+export interface BrowseFilters {
+    sort: 'popular' | 'newest' | 'added' | 'title';
+    genre: string | null;
+    format: SeriesCard['format'] | null;
+    status: SeriesCard['status'] | null;
+    origin: 'jp' | 'cn' | 'kr' | null;
+    letter: string | null;
+    q: string | null;
 }
 
 /** A series with everything its screen shows, from GET /api/v1/series/{slug}. */

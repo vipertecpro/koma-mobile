@@ -1112,6 +1112,41 @@ a {
     text-decoration: none;
 }
 
+/* Lists, then letters in A to Z: rows of chips that scroll sideways under the thumb. */
+.browse-row {
+    display: flex;
+    gap: 6px;
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+}
+.browse-row::-webkit-scrollbar {
+    display: none;
+}
+.browse-row > .k-chip {
+    flex: none;
+    height: 34px;
+    padding-inline: 12px;
+    font-size: 13.5px;
+}
+.browse-row--letters > .k-chip {
+    min-width: 34px;
+    justify-content: center;
+    padding-inline: 8px;
+}
+.browse-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.browse-bar .browse-row {
+    flex: 1;
+    margin-right: 0;
+    padding-right: 0;
+}
+
 /* ---------- Me and profiles ---------- */
 
 .rows {

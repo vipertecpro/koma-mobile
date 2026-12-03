@@ -12,10 +12,13 @@ class SeriesTest extends TestCase
     public function test_the_series_list_shows_a_page_of_the_catalogue(): void
     {
         Http::fake([
+            'api.koma.example/api/v1/meta' => Http::response($this->meta()),
             'api.koma.example/api/v1/series*' => Http::response([
                 'data' => [$this->card(1, 'starlight-relay'), $this->card(2, 'paper-lantern-club')],
                 'page' => 1,
                 'has_more' => true,
+                'filters' => $this->filters(),
+                'letters' => null,
             ]),
         ]);
 
@@ -24,11 +27,14 @@ class SeriesTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('series/Index')
-                ->where('q', '')
+                ->where('filters.sort', 'popular')
+                ->where('menu.origins.1.label', 'Donghua')
+                ->where('menu.lists.2.query.status', 'airing')
                 ->has('series', 2)
                 ->where('series.0.slug', 'starlight-relay')
                 ->where('page', 1)
                 ->where('hasMore', true)
+                ->where('letters', null)
             );
 
         Http::assertSent(fn (Request $request) => $request->url() === 'https://api.koma.example/api/v1/series'
@@ -38,10 +44,12 @@ class SeriesTest extends TestCase
     public function test_search_and_paging_are_passed_to_the_api(): void
     {
         Http::fake([
+            'api.koma.example/api/v1/meta' => Http::response($this->meta()),
             'api.koma.example/api/v1/series*' => Http::response([
                 'data' => [$this->card(30, 'starlight-relay-zero')],
                 'page' => 2,
                 'has_more' => false,
+                'filters' => $this->filters(['q' => 'starlight']),
             ]),
         ]);
 
@@ -49,12 +57,68 @@ class SeriesTest extends TestCase
             ->get('/series?q=+starlight+&page=2')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('q', 'starlight')
+                ->where('filters.q', 'starlight')
                 ->where('page', 2)
                 ->where('hasMore', false)
             );
 
         Http::assertSent(fn (Request $request) => $request->url() === 'https://api.koma.example/api/v1/series?q=starlight&page=2');
+    }
+
+    public function test_browse_sends_only_what_the_menu_offers(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/meta' => Http::response($this->meta()),
+            'api.koma.example/api/v1/series*' => Http::response([
+                'data' => [$this->card(4, 'link-click')],
+                'page' => 1,
+                'has_more' => false,
+                'filters' => $this->filters(['sort' => 'title', 'origin' => 'cn', 'genre' => 'Action']),
+                'letters' => [['letter' => 'l', 'count' => 1]],
+            ]),
+        ]);
+
+        $this->signIn()
+            ->get('/series?sort=title&origin=cn&genre=Action&format=vhs&letter=ab&status[]=airing&debug=1')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.origin', 'cn')
+                ->where('letters.0.letter', 'l')
+                ->has('series', 1)
+            );
+
+        Http::assertSent(fn (Request $request) => $request->url()
+            === 'https://api.koma.example/api/v1/series?sort=title&origin=cn&genre=Action');
+    }
+
+    public function test_browse_still_works_against_an_api_from_before_its_menu(): void
+    {
+        $meta = $this->meta();
+        unset($meta['browse']);
+        Http::fake([
+            'api.koma.example/api/v1/meta' => Http::response($meta),
+            'api.koma.example/api/v1/series*' => Http::response([
+                'data' => [$this->card(1, 'starlight-relay')],
+                'page' => 1,
+                'has_more' => false,
+            ]),
+        ]);
+
+        $this->signIn()
+            ->get('/series?q='.str_repeat('a', 120).'&letter=M&origin=cn')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('menu.lists', 1)
+                ->where('menu.lists.0.label', 'Popular')
+                ->where('filters.letter', 'm')
+                ->where('filters.sort', 'popular')
+                ->has('series', 1)
+            );
+
+        // Nothing to check `origin` against, so it is dropped; the search is cut to 100.
+        Http::assertSent(fn (Request $request) => $request->url()
+            === 'https://api.koma.example/api/v1/series?letter=m&q='.str_repeat('a', 100));
+        $this->assertFalse(session()->has('koma.browse-menu'), 'The fallback menu is not kept.');
     }
 
     public function test_a_series_shows_its_episodes_your_entry_and_what_is_shielded(): void
@@ -362,5 +426,41 @@ class SeriesTest extends TestCase
                 ['id' => 5, 'name' => 'Suga Shrine', 'name_native' => '須賀神社', 'latitude' => 35.6857, 'longitude' => 139.7224, 'stamps_count' => 3, 'stamped' => false],
             ],
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private function meta(): array
+    {
+        return [
+            'app' => 'Koma',
+            'api' => 'v1',
+            'version' => '0.1.0',
+            'laravel_rust' => '0.1.4',
+            'browse' => [
+                'lists' => [
+                    ['label' => 'Popular', 'query' => []],
+                    ['label' => 'Newest', 'query' => ['sort' => 'newest']],
+                    ['label' => 'Ongoing', 'query' => ['status' => 'airing']],
+                    ['label' => 'Recently added', 'query' => ['sort' => 'added']],
+                    ['label' => 'A to Z', 'query' => ['sort' => 'title']],
+                ],
+                'formats' => [['value' => 'tv', 'label' => 'TV'], ['value' => 'movie', 'label' => 'Movies']],
+                'origins' => [
+                    ['value' => 'jp', 'label' => 'Anime', 'hint' => 'Japan'],
+                    ['value' => 'cn', 'label' => 'Donghua', 'hint' => 'China'],
+                ],
+                'statuses' => [['value' => 'airing', 'label' => 'Ongoing']],
+                'genres' => ['Action', 'Mystery'],
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $applied
+     * @return array<string, string|null>
+     */
+    private function filters(array $applied = []): array
+    {
+        return [...array_fill_keys(['genre', 'format', 'status', 'origin', 'letter', 'q'], null), 'sort' => 'popular', ...$applied];
     }
 }

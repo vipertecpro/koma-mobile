@@ -25,6 +25,8 @@ use Illuminate\Support\Facades\Http;
  */
 class KomaApi
 {
+    private const MENU_KEY = 'koma.browse-menu';
+
     public function __construct(private readonly TokenStore $tokens) {}
 
     /**
@@ -160,23 +162,83 @@ class KomaApi
         return $this->connections($handle, 'following', $before);
     }
 
+    /** The query keys Browse understands; anything else a screen passes is left out. */
+    public const BROWSE_KEYS = ['sort', 'genre', 'format', 'status', 'origin', 'letter', 'q'];
+
     /**
-     * One page of 24 series, most watched first, optionally filtered by title.
+     * One page of 24 series from one of Browse's lists (popular, newest, added, A to Z), narrowed
+     * by type, origin, genre, status, letter or title. The API ignores values its menu doesn't
+     * offer and answers with the filters it applied. `letters` (how many series start with each
+     * letter) comes only with A to Z.
      *
-     * @return array{data: list<array<string, mixed>>, page: int, has_more: bool}
+     * @param  array<string, mixed>  $filters
+     * @return array{data: list<array<string, mixed>>, page: int, has_more: bool, filters: array<string, mixed>, letters: list<array<string, mixed>>|null}
      */
-    public function browseSeries(string $q = '', int $page = 1): array
+    public function browseSeries(array $filters = [], int $page = 1): array
     {
-        $body = $this->json(fn () => $this->authorized()->get('/api/v1/series', array_filter([
-            'q' => trim($q),
-            'page' => $page > 1 ? $page : null,
-        ])));
+        $query = array_filter(
+            array_intersect_key($filters, array_flip(self::BROWSE_KEYS)),
+            fn (mixed $value) => is_string($value) && $value !== '',
+        );
+        // What an API from before Browse, which doesn't echo its filters, was asked for.
+        $asked = [...array_fill_keys(self::BROWSE_KEYS, null), 'sort' => 'popular', ...$query];
+        if ($page > 1) {
+            $query['page'] = $page;
+        }
+
+        $body = $this->json(fn () => $this->authorized()->get('/api/v1/series', $query));
 
         return [
             'data' => $this->records($body, 'data'),
             'page' => (int) ($body['page'] ?? $page),
             'has_more' => (bool) ($body['has_more'] ?? false),
+            'filters' => is_array($body['filters'] ?? null) ? $body['filters'] : $asked,
+            'letters' => is_array($body['letters'] ?? null) ? $this->records($body, 'letters') : null,
         ];
+    }
+
+    /**
+     * Browse's menu (lists, types, origins, statuses and genres), as the API's meta describes it,
+     * so the app never keeps a second copy to fall out of step. Read once per session. An API from
+     * before Browse has none: the screen then offers the plain list, and asks again next time.
+     *
+     * @return array{lists: list<array{label: string, query: array<string, string>}>, formats: list<array{value: string, label: string}>, origins: list<array{value: string, label: string, hint: string|null}>, statuses: list<array{value: string, label: string}>, genres: list<string>}
+     */
+    public function browseMenu(): array
+    {
+        $cached = session(self::MENU_KEY);
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        $menu = $this->json(fn () => $this->request()->get('/api/v1/meta'))['browse'] ?? null;
+        if (! is_array($menu)) {
+            return ['lists' => [['label' => 'Popular', 'query' => []]], 'formats' => [], 'origins' => [], 'statuses' => [], 'genres' => []];
+        }
+        $options = fn (string $key) => array_values(array_map(
+            fn (array $option) => [
+                'value' => (string) ($option['value'] ?? ''),
+                'label' => (string) ($option['label'] ?? ''),
+                'hint' => is_string($option['hint'] ?? null) ? $option['hint'] : null,
+            ],
+            $this->records($menu, $key),
+        ));
+        $menu = [
+            'lists' => array_values(array_map(
+                fn (array $list) => [
+                    'label' => (string) ($list['label'] ?? ''),
+                    'query' => array_filter(is_array($list['query'] ?? null) ? $list['query'] : [], 'is_string'),
+                ],
+                $this->records($menu, 'lists'),
+            )),
+            'formats' => $options('formats'),
+            'origins' => $options('origins'),
+            'statuses' => $options('statuses'),
+            'genres' => array_values(array_filter($this->expectArray($menu, 'genres'), 'is_string')),
+        ];
+        session()->put(self::MENU_KEY, $menu);
+
+        return $menu;
     }
 
     /**

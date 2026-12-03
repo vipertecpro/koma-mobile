@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Icon, Poster, Progress, formatName, seriesTheme } from '@koma/ui';
+import { Icon, Poster, Progress, formatName, originName, seriesTheme } from '@koma/ui';
 
 import type { SeriesCard } from '../types';
 
@@ -16,7 +16,7 @@ export default function SeriesTile({
     eager?: boolean;
     progress?: number;
 }) {
-    const facts = [series.year, formatName(series.format)].filter(Boolean).join(' · ');
+    const facts = [series.year, formatName(series.format), originName(series.country)].filter(Boolean).join(' · ');
     const continuing = progress !== undefined;
 
     return (
