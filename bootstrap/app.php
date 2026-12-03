@@ -6,6 +6,7 @@ use App\Exceptions\Api\TooManyAttempts;
 use App\Exceptions\Api\Unauthenticated;
 use App\Exceptions\Api\Unreachable;
 use App\Http\Middleware\RedirectIfSignedIn;
+use App\Http\Middleware\RequireSetup;
 use App\Http\Middleware\RequireSignIn;
 use App\Http\Middleware\RequireUnlock;
 use Illuminate\Foundation\Application;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'signed-in' => RequireSignIn::class,
             'signed-out' => RedirectIfSignedIn::class,
             'unlocked' => RequireUnlock::class,
+            'in-setup' => RequireSetup::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -9,8 +9,6 @@ use App\Native\Screen;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
-use Native\Mobile\Facades\System;
-use RuntimeException;
 
 /**
  * Sign in. The API checks the email and password (and the authenticator code when two-step
@@ -31,14 +29,6 @@ class Login extends Screen
     /** A line from the screen before, such as "Signed out. See you soon!". */
     public ?string $status = null;
 
-    /**
-     * The account needs a step the app has no screen for yet (verifying the email, or the welcome
-     * steps), so the fan finishes it on the website. Track G brings those screens to the app.
-     *
-     * @var array{message: string, url: string}|null
-     */
-    public ?array $finishOnWeb = null;
-
     public string $server = '';
 
     public function mount(): void
@@ -53,7 +43,6 @@ class Login extends Screen
     {
         $this->fieldErrors = [];
         $this->status = null;
-        $this->finishOnWeb = null;
 
         $validator = Validator::make(
             ['email' => trim($this->email), 'password' => $this->password, 'code' => trim($this->code)],
@@ -82,13 +71,11 @@ class Login extends Screen
             $this->askForCode = $this->askForCode || array_key_exists('code', $e->errors);
 
             return;
-        } catch (Unverified $e) {
-            // The API has just emailed a code. The app never asks again by itself: each sign-in
-            // with this account sends another one.
-            $this->finishOnWeb = [
-                'message' => "{$e->getMessage()} Check your email, then enter the code on the website and sign in here.",
-                'url' => $this->website('/verify'),
-            ];
+        } catch (Unverified) {
+            // The password was right and the API has just emailed a fresh code, with no token.
+            // The code screen takes it from here; it never asks for another code by itself.
+            $this->password = '';
+            $this->navigate('/join/verify', ['email' => trim($this->email), 'sent' => true]);
 
             return;
         } catch (ApiFailed $e) {
@@ -97,24 +84,8 @@ class Login extends Screen
             return;
         }
 
-        // A token for an account still in its welcome steps opens nothing but those steps, so
-        // storing it would only bounce the fan back here from Home. Revoke it at once rather
-        // than leave it live on the server for its 24 hours.
-        if ($signedIn['step'] !== 'done') {
-            rescue(fn () => $this->koma()->signOut($signedIn['token']), report: false);
-            $this->finishOnWeb = [
-                'message' => 'Your account is almost ready. Finish setting it up on the website, then sign in here.',
-                'url' => $this->website('/welcome'),
-            ];
-
-            return;
-        }
-
-        try {
-            $this->tokens()->put($signedIn['token']);
-        } catch (RuntimeException) {
-            // Don't leave a working token on the server that no device holds.
-            rescue(fn () => $this->koma()->signOut($signedIn['token']), report: false);
+        // A setup token (the welcome steps aren't done) is kept, and opens only those steps.
+        if (! $this->holdToken($signedIn['token'], $signedIn['user']['handle'] ?? null, $signedIn['step'])) {
             $this->fieldErrors = ['email' => ["This device couldn't save your sign-in. Try again."]];
 
             return;
@@ -122,9 +93,8 @@ class Login extends Screen
 
         $this->password = '';
         $this->code = '';
-        session()->put('koma.handle', $signedIn['user']['handle'] ?? null);
 
-        $this->replace($this->pullIntended('/'));
+        $this->replace($signedIn['step'] === 'done' ? $this->pullIntended('/') : '/welcome');
     }
 
     protected function guardedByLock(): bool
@@ -137,24 +107,14 @@ class Login extends Screen
         return view('native.login');
     }
 
-    /** A page on Koma's website, where a fan finishes what the app can't do yet. */
-    private function website(string $path): string
+    public function join(): void
     {
-        return rtrim((string) config('koma.web.url'), '/').$path;
+        $this->navigate('/join');
     }
 
-    /** The name the token gets on the server, so a list of signed-in devices can tell them apart. */
-    private function deviceName(): string
+    public function forgot(): void
     {
-        if (! $this->tokens()->onDevice()) {
-            return 'Koma mobile';
-        }
-
-        return match (System::platform()) {
-            'ios' => 'Koma for iOS',
-            'android' => 'Koma for Android',
-            default => 'Koma mobile',
-        };
+        $this->navigate('/forgot', ['email' => trim($this->email)]);
     }
 
     /**

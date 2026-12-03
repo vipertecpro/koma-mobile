@@ -9,6 +9,9 @@ use App\Exceptions\Api\TooManyAttempts;
 use App\Exceptions\Api\Unauthenticated;
 use App\Exceptions\Api\Unreachable;
 use App\Exceptions\Api\Unverified;
+use App\Services\Api\AccountCalls;
+use App\Services\Api\MessageCalls;
+use App\Services\Api\SettingsCalls;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -27,6 +30,10 @@ use Illuminate\Support\Facades\Log;
  */
 class KomaApi
 {
+    use AccountCalls;
+    use MessageCalls;
+    use SettingsCalls;
+
     private const MENU_KEY = 'koma.browse-menu';
 
     /** Where each rate-limit bucket's wait ends after a 429, as Unix times keyed by bucket. */
@@ -769,6 +776,9 @@ class KomaApi
             401 => new Unauthenticated,
             403 => $this->forbidden($response),
             404 => new NotFound,
+            // The account's state changed under the request, or the same change is already running
+            // (a double tap). Nothing was done twice.
+            409 => new ApiFailed('http_error', 409, "That's already been done, or is still going. Refresh and try again."),
             422 => new InvalidInput(
                 (string) ($response->json('message') ?? 'The API rejected the request.'),
                 $this->fieldErrors($response->json('errors')),
@@ -801,7 +811,9 @@ class KomaApi
         $until = (int) ($this->waits()[$bucket] ?? 0);
         $left = max(0, $until - now()->getTimestamp());
 
-        if ($bucket !== self::BACKSTOP && $bucket !== self::SIGN_IN) {
+        // Signing in and the guest buckets (joining, codes and resets before there is a token)
+        // sit outside the token guard, so the backstop never holds them back.
+        if ($bucket !== self::BACKSTOP && $bucket !== self::SIGN_IN && ! in_array($bucket, self::GUEST_BUCKETS, true)) {
             $left = max($left, $this->waitLeft(self::BACKSTOP));
         }
 

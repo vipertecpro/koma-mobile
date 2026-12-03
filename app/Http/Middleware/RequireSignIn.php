@@ -22,6 +22,11 @@ class RequireSignIn
             return redirect()->route('login');
         }
 
+        // A setup token opens only the welcome steps; every other screen would get 401s.
+        if (is_string(session('koma.setup'))) {
+            return redirect()->route('welcome');
+        }
+
         return $next($request);
     }
 }

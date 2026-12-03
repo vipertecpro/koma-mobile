@@ -5,7 +5,10 @@ use App\NativeComponents\CharacterShow;
 use App\NativeComponents\Connections;
 use App\NativeComponents\Episode;
 use App\NativeComponents\FanCard;
+use App\NativeComponents\ForgotPassword;
 use App\NativeComponents\Home;
+use App\NativeComponents\Join;
+use App\NativeComponents\JoinVerify;
 use App\NativeComponents\Locked;
 use App\NativeComponents\Login;
 use App\NativeComponents\Me;
@@ -13,8 +16,10 @@ use App\NativeComponents\NotFound;
 use App\NativeComponents\PostCreate;
 use App\NativeComponents\PostShow;
 use App\NativeComponents\Profile;
+use App\NativeComponents\ResetPassword;
 use App\NativeComponents\SeriesBrowse;
 use App\NativeComponents\SeriesShow;
+use App\NativeComponents\Welcome;
 use App\Services\KomaApi;
 use Illuminate\Support\Facades\Route;
 
@@ -36,9 +41,21 @@ Route::pattern('slug', '[A-Za-z0-9-]+');
 Route::pattern('number', '[0-9]{1,5}');
 Route::pattern('post', '[0-9]{1,12}');
 Route::pattern('direction', 'followers|following');
+// A reset link's token: only ever sent back to the API.
+Route::pattern('token', '[A-Za-z0-9_-]{16,128}');
 
 Route::native('/login', Login::class)->middleware('signed-out')->name('login');
 Route::native('/locked', Locked::class)->middleware('signed-in')->name('locked');
+
+// Before there is a token: joining, the emailed code, and resetting a password. /reset/{token}
+// is the emailed link, which the app can claim as a universal link.
+Route::native('/join', Join::class)->middleware('signed-out')->name('join');
+Route::native('/join/verify', JoinVerify::class)->middleware('signed-out')->name('join.verify');
+Route::native('/forgot', ForgotPassword::class)->middleware('signed-out')->name('forgot');
+Route::native('/reset/{token}', ResetPassword::class)->middleware('signed-out')->name('reset');
+
+// The welcome steps: a setup token opens these and nothing else.
+Route::native('/welcome', Welcome::class)->middleware('in-setup')->name('welcome');
 
 Route::nativeGroup(AppLayout::class, function () {
     Route::native('/', Home::class)->middleware('unlocked')->name('home');

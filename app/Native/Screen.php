@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Route;
 use Native\Mobile\Edge\NativeComponent;
 use Native\Mobile\Facades\Device;
 use Native\Mobile\Facades\Dialog;
+use Native\Mobile\Facades\System;
+use RuntimeException;
 
 /**
  * What every Koma screen shares: the API, and one way of handling its failures.
@@ -174,6 +176,14 @@ abstract class Screen extends NativeComponent
      */
     protected function lockedOut(): bool
     {
+        // A fan still in the welcome steps holds a setup token, which every other screen's
+        // calls would answer with 401 (and so forget). Send them back to finish instead.
+        if (! $this->partOfSetup() && $this->settingUp()) {
+            $this->replace('/welcome');
+
+            return true;
+        }
+
         if (! $this->guardedByLock()) {
             return false;
         }
@@ -189,6 +199,109 @@ abstract class Screen extends NativeComponent
         $this->replace('/locked');
 
         return true;
+    }
+
+    /** Whether this screen belongs to the welcome steps, which a setup token may open. */
+    protected function partOfSetup(): bool
+    {
+        return false;
+    }
+
+    /** The phone holds a setup token: the account is verified but its welcome steps aren't done. */
+    protected function settingUp(): bool
+    {
+        return is_string(session('koma.setup')) && $this->tokens()->get() !== null;
+    }
+
+    /**
+     * Runs a call made on a timer (the pulse), not by the fan. It never counts as the fan being
+     * there, so a conversation left open still locks after ten minutes; it never toasts, so a
+     * poll that fails offline or during a 429 wait just tries again next time; and only a
+     * revoked token stops it.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $call
+     * @return T|null
+     */
+    protected function quietly(Closure $call): mixed
+    {
+        if ($this->settingUp()) {
+            return null;
+        }
+
+        if ($this->guardedByLock() && app(AppLock::class)->locked()) {
+            $this->replace('/locked');
+
+            return null;
+        }
+
+        try {
+            return $call();
+        } catch (Unauthenticated $e) {
+            $this->signedOut($e);
+        } catch (ApiFailed) {
+            //
+        }
+
+        return null;
+    }
+
+    /**
+     * Keeps a token the API has just issued (signing in, or finishing joining) and remembers
+     * whose it is. A setup token also marks the welcome steps as waiting. When the phone can't
+     * store it, the token is revoked so none is left live on the server that no device holds.
+     */
+    protected function holdToken(#[\SensitiveParameter] string $token, mixed $handle, string $step): bool
+    {
+        try {
+            $this->tokens()->put($token);
+        } catch (RuntimeException) {
+            rescue(fn () => $this->koma()->signOut($token), report: false);
+
+            return false;
+        }
+
+        session()->put('koma.handle', is_string($handle) && $handle !== '' ? $handle : null);
+        session()->put('koma.setup', $step === 'done' ? null : $step);
+
+        return true;
+    }
+
+    /**
+     * Swaps in the full token the API handed back once (the last welcome step, a verified code,
+     * a new password). The old token already stopped working on the server.
+     */
+    protected function swapToken(#[\SensitiveParameter] string $token): bool
+    {
+        try {
+            $this->tokens()->put($token);
+        } catch (RuntimeException) {
+            rescue(fn () => $this->koma()->signOut($token), report: false);
+            $this->tokens()->forget();
+            session()->forget('koma.setup');
+            $this->replace('/login', ['status' => "This device couldn't save your sign-in. Sign in again."]);
+
+            return false;
+        }
+
+        session()->forget('koma.setup');
+
+        return true;
+    }
+
+    /** The name a token gets on the server, so the fan's list of devices can tell them apart. */
+    protected function deviceName(): string
+    {
+        if (! $this->tokens()->onDevice()) {
+            return 'Koma mobile';
+        }
+
+        return match (System::platform()) {
+            'ios' => 'Koma for iOS',
+            'android' => 'Koma for Android',
+            default => 'Koma mobile',
+        };
     }
 
     /** "Try again" on the failure panel: the screen loads itself again. */
@@ -313,9 +426,10 @@ abstract class Screen extends NativeComponent
         return is_string($handle) && $handle !== '' ? 'koma.drafts.'.hash('sha256', $handle) : null;
     }
 
-    private function signedOut(Unauthenticated $e): void
+    protected function signedOut(Unauthenticated $e): void
     {
         $this->tokens()->forget();
+        session()->forget('koma.setup');
         $this->failure = ['kind' => 'signed_out', 'message' => $e->getMessage(), 'reason' => null];
         $this->replace('/login', ['status' => $e->getMessage()]);
     }
