@@ -547,7 +547,6 @@ return [
             'tests',
             'nativephp',
             'credentials',
-            'node_modules',
             '\.swp',
             '\.tmp',
             '~',
