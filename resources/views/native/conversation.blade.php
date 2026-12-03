@@ -50,8 +50,8 @@
                                 <text class="text-xs text-theme-error">{{ $pending['reason'] }}</text>
                             @endif
                             <row class="gap-2">
-                                <button label="Delete" variant="ghost" size="sm" @press="discard({{ (int) $index }})" />
-                                <button label="Retry" variant="secondary" size="sm" @press="resend({{ (int) $index }})" />
+                                <button label="Delete" variant="ghost" size="sm" @press="discard({{ (int) $pending['n'] }})" />
+                                <button label="Retry" variant="secondary" size="sm" @press="resend({{ (int) $pending['n'] }})" />
                             </row>
                         </column>
                     @endif

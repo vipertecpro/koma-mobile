@@ -24,6 +24,9 @@ trait FollowsPulse
     /** Seconds after which a tick is treated as coming back from the background. */
     protected int $awayAfter = 60;
 
+    /** The version the last pulse reported, kept until the reload it asked for has worked. */
+    protected ?string $seenVersion = null;
+
     /**
      * Asks the pulse. True when something changed since this screen last looked (or the app
      * has been away), false when nothing did or the pulse couldn't be reached.
@@ -41,9 +44,19 @@ trait FollowsPulse
         }
 
         Unread::remember($pulse['unread']);
-        $moved = $away || $pulse['version'] !== $this->pulseVersion;
-        $this->pulseVersion = $pulse['version'];
+        $this->seenVersion = $pulse['version'];
 
-        return $moved;
+        return $away || $pulse['version'] !== $this->pulseVersion;
+    }
+
+    /**
+     * Called once the reload a moved pulse asked for has worked. Until then the old version
+     * stays, so a fetch that fails is tried again on the next tick instead of being skipped.
+     */
+    protected function caughtUp(): void
+    {
+        if ($this->seenVersion !== null) {
+            $this->pulseVersion = $this->seenVersion;
+        }
     }
 }

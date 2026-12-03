@@ -231,7 +231,8 @@ abstract class Screen extends NativeComponent
      */
     protected function quietly(Closure $call): mixed
     {
-        if ($this->settingUp()) {
+        // Signed out already (a tab root left mounted behind the sign-in screen): nothing to ask.
+        if ($this->tokens()->get() === null || $this->settingUp()) {
             return null;
         }
 
@@ -330,6 +331,11 @@ abstract class Screen extends NativeComponent
     /** A short message at the foot of the screen, read out by VoiceOver and TalkBack. */
     protected function say(string $message): void
     {
+        // A reload the timer asked for never toasts: the fan didn't do anything.
+        if ($this->polling) {
+            return;
+        }
+
         Dialog::toast($message);
     }
 
@@ -439,7 +445,10 @@ abstract class Screen extends NativeComponent
     protected function signedOut(Unauthenticated $e): void
     {
         $this->tokens()->forget();
-        session()->forget('koma.setup');
+        // The lock belongs to the account that set it; left on, it would trap whoever signs in
+        // next (a setup token bounces between /locked and /welcome). The badge goes with it.
+        app(AppLock::class)->forget();
+        session()->forget(['koma.setup', 'koma.unread']);
         $this->failure = ['kind' => 'signed_out', 'message' => $e->getMessage(), 'reason' => null];
         $this->replace('/login', ['status' => $e->getMessage()]);
     }

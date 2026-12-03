@@ -176,6 +176,7 @@ class Welcome extends Screen
     public function signOut(): void
     {
         rescue(fn () => $this->koma()->signOut(), report: false);
+        $this->dropAllDrafts();
         $this->tokens()->forget();
         session()->forget(['koma.setup', 'koma.handle']);
         $this->replace('/login', ['status' => 'Signed out. Sign in to finish setting up.']);

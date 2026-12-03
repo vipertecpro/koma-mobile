@@ -145,12 +145,46 @@ class MessagesTest extends TestCase
         // Kept for this account: opening the conversation again still shows it.
         Native::test(Conversation::class, params: ['chat' => 5])->assertSee('Not sent');
 
-        $screen->call('resend', 0)->assertSet('outbox', [])->assertSee('See you at episode 5');
+        $screen->call('resend', $this->outboxEntry(5)['n'])->assertSet('outbox', [])->assertSee('See you at episode 5');
 
         $ids = collect(Http::recorded())->filter(fn ($pair) => str_ends_with($pair[0]->url(), '/messages'))->map(fn ($pair) => $pair[0]['client_id'])->values();
         $this->assertCount(2, $ids);
         $this->assertSame($ids[0], $ids[1]);
         $this->assertNull(session('koma.drafts.'.hash('sha256', 'mika').'.outbox.5'));
+    }
+
+    public function test_a_send_cut_off_mid_way_comes_back_with_a_retry_and_a_double_tap_deletes_only_one(): void
+    {
+        Http::fake([self::API.'/conversations/5*' => Http::response($this->apiConversation(5, []))]);
+        $shelf = 'koma.drafts.'.hash('sha256', 'mika').'.outbox.5';
+        session()->put($shelf, ['messages' => [
+            ['client_id' => 'a', 'n' => 1, 'body' => 'First', 'failed' => false, 'reason' => null],
+            ['client_id' => 'b', 'n' => 2, 'body' => 'Second', 'failed' => true, 'reason' => null],
+        ]]);
+
+        Native::test(Conversation::class, params: ['chat' => 5])
+            ->assertSet('outbox.0.failed', true)
+            ->call('discard', 1)
+            ->call('discard', 1)
+            ->assertSet('outbox.0.body', 'Second');
+    }
+
+    public function test_a_pulse_whose_reload_fails_is_tried_again_next_tick(): void
+    {
+        Http::fake([
+            self::API.'/conversations/pulse' => Http::response(['version' => 'v2', 'unread' => ['inbox' => 1, 'requests' => 0]]),
+            self::API.'/conversations*' => Http::sequence()
+                ->push(['conversations' => [], 'next' => null, 'unread' => ['inbox' => 0, 'requests' => 0]])
+                ->pushFailedConnection()
+                ->whenEmpty(Http::response(['conversations' => [$this->card(9, 'Rin', 1, 'Hello')], 'next' => null, 'unread' => ['inbox' => 1, 'requests' => 0]])),
+        ]);
+
+        Native::visit('/messages')
+            ->call('tick')
+            ->assertSet('pulseVersion', '')
+            ->call('tick')
+            ->assertSet('pulseVersion', 'v2')
+            ->assertSee('Rin');
     }
 
     public function test_a_send_refused_by_a_429_waits_and_says_why(): void
@@ -319,5 +353,11 @@ class MessagesTest extends TestCase
             'messages' => $messages, 'next' => null, 'more' => false, 'window' => 'latest', 'seen' => [], 'read_message_id' => 0,
             ...$overrides,
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private function outboxEntry(int $chat): array
+    {
+        return session('koma.drafts.'.hash('sha256', 'mika').".outbox.{$chat}")['messages'][0];
     }
 }

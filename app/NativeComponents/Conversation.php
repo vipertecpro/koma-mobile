@@ -52,6 +52,12 @@ class Conversation extends Screen
         $this->body = $this->body !== '' ? $this->body : (string) ($kept['body'] ?? '');
         $outbox = $this->draft("outbox.{$this->id}");
         $this->outbox = is_array($outbox['messages'] ?? null) ? array_values($outbox['messages']) : $this->outbox;
+        // One still marked as sending was cut off (the app closed mid-send): offer Retry, which
+        // reuses its client_id, so it can't arrive twice.
+        foreach ($this->outbox as $i => $pending) {
+            $this->outbox[$i]['failed'] = true;
+            $this->outbox[$i]['n'] ??= random_int(1, PHP_INT_MAX);
+        }
 
         $view = $this->load(fn () => $this->koma()->conversation($this->id));
 
@@ -77,8 +83,9 @@ class Conversation extends Screen
     #[Poll(6000)]
     public function tick(): void
     {
-        if ($this->conversation !== null && $this->pulseMoved()) {
-            $this->catchUp();
+        // After a 404 (removed from the group) or any other failure, the timer stops asking.
+        if ($this->failure === null && $this->conversation !== null && $this->pulseMoved() && $this->catchUp()) {
+            $this->caughtUp();
         }
     }
 
@@ -124,24 +131,29 @@ class Conversation extends Screen
             return;
         }
 
-        $this->outbox[] = ['client_id' => (string) Str::uuid(), 'body' => $body, 'failed' => false, 'reason' => null];
+        $this->outbox[] = ['client_id' => (string) Str::uuid(), 'n' => random_int(1, PHP_INT_MAX), 'body' => $body, 'failed' => false, 'reason' => null];
         $this->body = '';
         $this->dropDraft("message.{$this->id}");
         $this->deliver(array_key_last($this->outbox));
     }
 
     /** "Retry" on a message that didn't send: the same client_id, so it can't arrive twice. */
-    public function resend(int $index): void
+    public function resend(int $n): void
     {
-        if (isset($this->outbox[$index])) {
+        $index = $this->pending($n);
+
+        if ($index !== null && $this->outbox[$index]['failed']) {
             $this->deliver($index);
         }
     }
 
     /** Drops a message that didn't send, after the fan chose to. */
-    public function discard(int $index): void
+    public function discard(int $n): void
     {
-        if (isset($this->outbox[$index]) && $this->outbox[$index]['failed']) {
+        // Found by its own number, not its place: a double tap can't delete the one below it.
+        $index = $this->pending($n);
+
+        if ($index !== null && $this->outbox[$index]['failed']) {
             array_splice($this->outbox, $index, 1);
             $this->keepOutbox();
         }
@@ -205,6 +217,17 @@ class Conversation extends Screen
         return "This conversation isn't there, or you're no longer in it.";
     }
 
+    private function pending(int $n): ?int
+    {
+        foreach ($this->outbox as $index => $pending) {
+            if (($pending['n'] ?? null) === $n) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+
     private function deliver(int $index): void
     {
         $message = $this->outbox[$index];
@@ -214,6 +237,7 @@ class Conversation extends Screen
         try {
             if ($this->lockedOut()) {
                 $this->outbox[$index]['failed'] = true;
+                $this->keepOutbox();
 
                 return;
             }
@@ -244,7 +268,7 @@ class Conversation extends Screen
     }
 
     /** Fetches only what came after the last message shown, then marks it read. */
-    private function catchUp(): void
+    private function catchUp(): bool
     {
         $last = $this->messages === [] ? null : end($this->messages)['id'];
         $view = $last === null
@@ -252,12 +276,14 @@ class Conversation extends Screen
             : $this->quietly(fn () => $this->koma()->conversation($this->id, after: $last));
 
         if ($view === null) {
-            return;
+            return false;
         }
 
         // Over a hundred new ones: start again from the newest page instead of a gap.
         $this->take($view, replace: $last === null || $view['more']);
         $this->markRead();
+
+        return true;
     }
 
     /** @param array<string, mixed> $view */

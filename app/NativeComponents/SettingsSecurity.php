@@ -2,8 +2,10 @@
 
 namespace App\NativeComponents;
 
+use App\Exceptions\Api\Unauthenticated;
 use App\Native\Qr;
 use App\Native\Screen;
+use App\Services\AppLock;
 use Illuminate\View\View;
 use Native\Mobile\Attributes\On;
 use Native\Mobile\Events\Alert\ButtonPressed;
@@ -43,6 +45,32 @@ class SettingsSecurity extends Screen
     public function refresh(): void
     {
         $this->mount();
+    }
+
+    /** Back from the background past the lock: the codes and the key go before anything shows. */
+    public function onResume(): void
+    {
+        if (app(AppLock::class)->locked()) {
+            $this->unmount();
+            $this->lockedOut();
+        }
+    }
+
+    protected function lockedOut(): bool
+    {
+        if (parent::lockedOut()) {
+            $this->unmount();
+
+            return true;
+        }
+
+        return false;
+    }
+
+    protected function signedOut(Unauthenticated $e): void
+    {
+        $this->unmount();
+        parent::signedOut($e);
     }
 
     public function unmount(): void

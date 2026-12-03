@@ -70,6 +70,10 @@ class Inbox extends Screen
         } finally {
             $this->polling = false;
         }
+
+        if ($this->failure === null) {
+            $this->caughtUp();
+        }
     }
 
     public function isTabRoot(): bool
