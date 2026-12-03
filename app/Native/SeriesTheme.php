@@ -34,17 +34,26 @@ final class SeriesTheme
             return;
         }
 
-        Theme::reset();
         Theme::merge(['light' => self::tokens($colour, 'light'), 'dark' => self::tokens($colour, 'dark')]);
         self::$worn = $colour;
     }
 
+    /**
+     * Back to sakura. This merges the brand's own values back rather than calling Theme::reset():
+     * on a device, reset() didn't reach a screen already drawn and dropped the bundled fonts.
+     */
     public static function reset(): void
     {
         if (self::$worn !== null) {
-            Theme::reset();
+            Theme::merge(['light' => self::brand('light'), 'dark' => self::brand('dark')]);
             self::$worn = null;
         }
+    }
+
+    /** @return array<string, string> The brand's values for the tokens a series overrides. */
+    private static function brand(string $mode): array
+    {
+        return array_intersect_key(Brand::theme()[$mode], array_flip(['primary', 'on-primary', 'accent']));
     }
 
     public static function worn(): ?string
