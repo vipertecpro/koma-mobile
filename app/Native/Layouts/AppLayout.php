@@ -3,6 +3,7 @@
 namespace App\Native\Layouts;
 
 use App\Native\Brand;
+use App\Native\Screen;
 use Native\Mobile\Edge\Layouts\Builders\NavBar;
 use Native\Mobile\Edge\Layouts\Builders\Tab;
 use Native\Mobile\Edge\Layouts\Builders\TabBar;
@@ -15,8 +16,10 @@ use Native\Mobile\Edge\NativeComponent;
  * SwiftUI TabView with a NavigationStack per tab, Liquid Glass included; on Android a Material 3
  * Scaffold and NavigationBar.
  *
- * Screens pushed from a tab (a series, a post, a profile) stay inside this layout, so the tab bar
- * stays put and the title bar gains a back chevron, as fans expect from any iPhone or Android app.
+ * Screens pushed from a tab (a series, a post, a profile) stay inside this layout and the title
+ * bar gains a back chevron, as fans expect from any iPhone or Android app. iOS shows the tab bar on
+ * the three tab roots only. A screen whose hidesTabBar() says yes (a post with its comment box,
+ * the composer) never shows it, so the floating bar can't cover the box at its foot.
  */
 class AppLayout extends NativeLayout
 {
@@ -39,6 +42,11 @@ class AppLayout extends NativeLayout
 
     public function tabBar(NativeComponent $screen): ?TabBar
     {
+        // A screen with a box to write in at its foot hides the tabs, which would cover it.
+        if ($screen instanceof Screen && $screen->hidesTabBar()) {
+            return null;
+        }
+
         return TabBar::make()
             ->labelVisibility('labeled')
             ->activeColor(Brand::hex((string) Brand::value('accent-fill')))

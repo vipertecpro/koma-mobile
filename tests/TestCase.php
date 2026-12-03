@@ -34,10 +34,11 @@ abstract class TestCase extends BaseTestCase
         $this->app->instance(Reminders::class, $this->reminders = new FakeReminders);
     }
 
-    /** Acts as a fan whose device holds this API token. */
-    protected function signIn(string $token = 'koma_test-token'): static
+    /** Acts as a fan whose device holds this API token, and whose handle Sign in remembered. */
+    protected function signIn(string $token = 'koma_test-token', string $handle = 'mika'): static
     {
         $this->tokens->put($token);
+        session()->put('koma.handle', $handle);
 
         return $this;
     }

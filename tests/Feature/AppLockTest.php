@@ -69,13 +69,73 @@ class AppLockTest extends TestCase
         app(AppLock::class)->enable();
         app()->instance(RequireUnlock::LAUNCHED, true);
 
-        $this->visitMe()
+        $screen = $this->visitMe()
             ->assertSee('Turn off')
             ->tap('Turn off')
+            ->assertSet('asking', true)
+            ->assertSet('lockOn', true);
+
+        // Whoever holds an unlocked phone still needs the fan's face or finger to switch it off.
+        $this->assertTrue(app(AppLock::class)->enabled());
+
+        $screen->emitNative(Completed::class, ['success' => true])
             ->assertSet('lockOn', false)
             ->assertNativeCalled('Dialog.Toast', fn (array $payload) => $payload['message'] === 'The app lock is off.');
 
         $this->assertFalse(app(AppLock::class)->enabled());
+    }
+
+    public function test_a_face_or_finger_that_does_not_match_leaves_the_lock_on(): void
+    {
+        $this->fakeMe();
+        $this->signIn();
+        app(AppLock::class)->enable();
+        app()->instance(RequireUnlock::LAUNCHED, true);
+
+        $this->visitMe()
+            ->tap('Turn off')
+            ->emitNative(Completed::class, ['success' => false])
+            ->assertSet('asking', false)
+            ->assertSet('lockOn', true);
+
+        $this->assertTrue(app(AppLock::class)->enabled());
+    }
+
+    public function test_a_screen_left_open_for_ten_minutes_locks_before_its_next_press(): void
+    {
+        $this->fakeMe();
+        $this->signIn();
+        app(AppLock::class)->enable();
+        app()->instance(RequireUnlock::LAUNCHED, true);
+
+        $turnOff = $this->visitMe()->assertSee('Turn off');
+        $signOut = $this->visitMe();
+
+        $this->travel(AppLock::IDLE + 1)->seconds();
+
+        $turnOff->tap('Turn off')
+            ->assertReplacedWith('/locked')
+            ->assertSet('asking', false);
+        $signOut->call('signOut')->assertReplacedWith('/locked');
+
+        $this->assertTrue(app(AppLock::class)->enabled());
+        $this->assertNotNull($this->tokens->get());
+    }
+
+    public function test_using_a_screen_keeps_the_app_unlocked(): void
+    {
+        $this->fakeMe();
+        $this->signIn();
+        app(AppLock::class)->enable();
+        app()->instance(RequireUnlock::LAUNCHED, true);
+
+        $screen = $this->visitMe();
+
+        $this->travel(AppLock::IDLE - 60)->seconds();
+        $screen->call('retry');
+        $this->travel(AppLock::IDLE - 60)->seconds();
+
+        $this->assertFalse(app(AppLock::class)->locked());
     }
 
     public function test_the_lock_screen_asks_at_once_and_carries_on_where_the_fan_was_going(): void

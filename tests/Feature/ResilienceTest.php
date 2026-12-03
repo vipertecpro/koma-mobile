@@ -67,6 +67,71 @@ class ResilienceTest extends TestCase
         $screen->assertNativeCalled('Dialog.Toast');
     }
 
+    public function test_home_keeps_its_shelves_when_only_they_fail_to_refresh(): void
+    {
+        $shelves = true;
+        Http::fake(['api.koma.example/*' => function (Request $request) use (&$shelves) {
+            return match (true) {
+                str_ends_with($request->url(), '/meta') => Http::response(['app' => 'Koma']),
+                str_ends_with($request->url(), '/me') => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
+                $shelves => Http::response($this->shelves()),
+                default => Http::failedConnection(),
+            };
+        }]);
+
+        $this->signIn();
+        $screen = Native::test(Home::class);
+
+        $shelves = false;
+        $screen->call('refresh')
+            ->assertNativeCalled('Dialog.Toast', fn (array $payload) => $payload['message'] === "Home didn't refresh. Pull down to try again.");
+        $this->assertNotNull($screen->get('discover'));
+        $this->assertNotNull($screen->get('me'));
+    }
+
+    public function test_home_never_keeps_one_fans_shelves_for_the_next(): void
+    {
+        $online = true;
+        Http::fake(['api.koma.example/*' => function (Request $request) use (&$online) {
+            if (! $online) {
+                return Http::failedConnection();
+            }
+
+            return match (true) {
+                str_ends_with($request->url(), '/meta') => Http::response(['app' => 'Koma']),
+                str_ends_with($request->url(), '/me') => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
+                default => Http::response($this->shelves()),
+            };
+        }]);
+
+        $this->signIn();
+        $screen = Native::test(Home::class);
+
+        $online = false;
+        $this->signIn('koma_rin', 'rin');
+        $screen->call('refresh');
+        $this->assertNull($screen->get('discover'));
+        $this->assertNull($screen->get('me'));
+    }
+
+    public function test_home_waits_out_a_429_before_asking_the_server_again(): void
+    {
+        Http::fake(['api.koma.example/api/v1/meta' => Http::sequence()
+            ->push(['message' => 'Too Many Attempts.'], 429, ['Retry-After' => '30'])
+            ->push(['app' => 'Koma'])]);
+
+        Native::test(Home::class)->assertSee('Too many tries from this device');
+        Http::assertSentCount(1);
+
+        $this->travel(10)->seconds();
+        Native::test(Home::class)->assertSee('Too many tries from this device');
+        Http::assertSentCount(1);
+
+        $this->travel(21)->seconds();
+        Native::test(Home::class)->assertDontSee('Too many tries from this device');
+        Http::assertSentCount(2);
+    }
+
     public function test_after_a_429_nothing_is_sent_until_retry_after_has_passed(): void
     {
         Http::fake([
@@ -115,6 +180,12 @@ class ResilienceTest extends TestCase
         // The name is drawn under the picture, so a 404 on the picture still shows who it is.
         $this->signIn();
         Native::visit('/characters/mio-arata')->assertSee('新田澪');
+    }
+
+    /** @return array<string, mixed> */
+    private function shelves(): array
+    {
+        return ['featured' => null, 'continuing' => [], 'popular' => [], 'airing' => [], 'top_rated' => [], 'oshi' => null, 'born_today' => []];
     }
 
     /** @return array<string, mixed> */

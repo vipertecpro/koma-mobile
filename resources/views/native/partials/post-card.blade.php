@@ -13,7 +13,7 @@
     $about = $series ? \App\Native\Ui::path('/series/', $series['slug'] ?? null) : null;
     $about = $about && $episode ? $about.'/episodes/'.$episode : $about;
     $colour = \App\Native\Ui::colour($series['theme_colour'] ?? null) ?? '#d92a62';
-    $pictures = array_values(array_filter($post['pictures'] ?? [], fn ($p) => is_array($p) && \App\Native\Ui::image($p['url'] ?? null)));
+    $pictures = \App\Native\Ui::pictures($post);
     $count = (int) ($post['pictures_count'] ?? 0);
     $comments = (int) ($post['comments_count'] ?? 0);
     $name = (string) ($author['name'] ?? '');

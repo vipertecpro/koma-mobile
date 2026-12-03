@@ -27,6 +27,9 @@ class Home extends Screen
 
     public bool $signedIn = false;
 
+    /** The handle of the fan the shelves were loaded for, so another fan never sees them. */
+    public ?string $shownFor = null;
+
     public function mount(): void
     {
         $this->refresh();
@@ -36,40 +39,61 @@ class Home extends Screen
     public function refresh(): void
     {
         $status = $this->koma()->status();
+        $signedIn = $this->tokens()->get() !== null;
+        $sameFan = $signedIn && $this->shownFor !== null && $this->shownFor === session('koma.handle');
 
-        // Offline on a refresh: keep the shelves the fan was looking at, and say why.
-        if (! $status['online'] && $this->discover !== null && $this->tokens()->get() !== null) {
-            $this->say("Can't reach Koma's server. Check your connection and try again.");
+        // Offline, or told to wait, on a refresh: keep the shelves the fan was looking at, and say why.
+        if (! $status['online'] && $this->discover !== null && $sameFan) {
+            $this->say($status['reason'] === 'busy'
+                ? 'Too many tries. Wait a minute and try again.'
+                : "Can't reach Koma's server. Check your connection and try again.");
 
             return;
         }
 
         $this->api = $status;
-        $this->me = null;
-        $this->discover = null;
-        $this->signedIn = $this->tokens()->get() !== null;
+        $this->signedIn = $signedIn;
+
+        // Another fan, or none: nothing of the last one's stays on the screen.
+        if (! $sameFan) {
+            $this->me = null;
+            $this->discover = null;
+            $this->shownFor = null;
+        }
 
         if (! $this->api['online'] || ! $this->signedIn) {
             return;
         }
 
-        $this->me = $this->optional(fn () => $this->koma()->me()['me']);
+        $me = $this->optional(fn () => $this->koma()->me()['me']);
 
         // A revoked token has already sent the fan to sign in.
         if ($this->tokens()->get() === null) {
             return;
         }
 
-        $this->discover = $this->optional(fn () => $this->koma()->discover());
+        $discover = $this->optional(fn () => $this->koma()->discover());
 
-        if ($this->discover !== null) {
-            // Keeps the birthday reminder in step with a 推し chosen on the web.
-            $oshi = $this->discover['oshi'] ?? null;
-            app(Reminders::class)->oshi(
-                is_array($oshi['character'] ?? null) ? $oshi['character'] : null,
-                is_array($oshi['birthday'] ?? null) ? $oshi['birthday'] : null,
-            );
+        // A refresh that fails part way keeps what was showing.
+        $this->me = $me ?? $this->me;
+
+        if ($discover === null) {
+            if ($this->discover !== null) {
+                $this->say("Home didn't refresh. Pull down to try again.");
+            }
+
+            return;
         }
+
+        $this->discover = $discover;
+        $this->shownFor = session('koma.handle');
+
+        // Keeps the birthday reminder in step with a 推し chosen on the web.
+        $oshi = $discover['oshi'] ?? null;
+        app(Reminders::class)->oshi(
+            is_array($oshi['character'] ?? null) ? $oshi['character'] : null,
+            is_array($oshi['birthday'] ?? null) ? $oshi['birthday'] : null,
+        );
     }
 
     public function openFeatured(): void

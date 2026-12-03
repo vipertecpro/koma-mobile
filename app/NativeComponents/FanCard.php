@@ -4,6 +4,7 @@ namespace App\NativeComponents;
 
 use App\Native\Qr;
 use App\Native\Screen;
+use App\Services\KomaApi;
 use Illuminate\View\View;
 use Native\Mobile\Attributes\On;
 use Native\Mobile\Events\Scanner\CodeScanned;
@@ -85,7 +86,7 @@ class FanCard extends Screen
             || strtolower($code['host'] ?? '') !== strtolower($koma['host'] ?? '')
             || ($code['port'] ?? null) !== ($koma['port'] ?? null)
             || isset($code['user']) || isset($code['pass'])
-            || preg_match('#^/@([A-Za-z0-9_.]{1,30})(/card)?/?$#', $code['path'] ?? '', $match) !== 1) {
+            || preg_match('#^/@('.KomaApi::HANDLE.')(/card)?/?$#', $code['path'] ?? '', $match) !== 1) {
             return null;
         }
 

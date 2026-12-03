@@ -2,6 +2,7 @@
 
 namespace App\Native;
 
+use App\Services\KomaApi;
 use Illuminate\Support\Carbon;
 
 /**
@@ -66,13 +67,28 @@ final class Ui
     /** The path of a fan's profile (plus $rest, such as "/followers"), or null when the handle isn't one. */
     public static function profile(mixed $handle, string $rest = ''): ?string
     {
-        return is_string($handle) && preg_match('/^[A-Za-z0-9_.]+$/', $handle) === 1 ? '/@'.$handle.$rest : null;
+        return is_string($handle) && preg_match('/^'.KomaApi::HANDLE.'$/', $handle) === 1 ? '/@'.$handle.$rest : null;
     }
 
     /** An https image address from the API, or null so the view draws its own placeholder. */
     public static function image(mixed $url): ?string
     {
         return is_string($url) && str_starts_with($url, 'https://') ? $url : null;
+    }
+
+    /**
+     * A post's pictures that can be shown (https addresses only), in order. The post card draws
+     * these and a tap on one opens the same index, so the two always agree.
+     *
+     * @param  array<string, mixed>  $post
+     * @return list<array<string, mixed>>
+     */
+    public static function pictures(array $post): array
+    {
+        return array_values(array_filter(
+            is_array($post['pictures'] ?? null) ? $post['pictures'] : [],
+            fn ($picture) => is_array($picture) && self::image($picture['url'] ?? null) !== null,
+        ));
     }
 
     /** "Koma Demo" → "Koma": the greeting uses the first name. */

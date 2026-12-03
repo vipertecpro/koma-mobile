@@ -6,6 +6,8 @@ use App\Exceptions\Api\ApiFailed;
 use App\Exceptions\Api\InvalidInput;
 use App\Exceptions\Api\NotFound;
 use App\Exceptions\Api\Unauthenticated;
+use App\NativeComponents\PostCreate;
+use App\Services\AppLock;
 use App\Services\KomaApi;
 use App\Services\TokenStore;
 use Closure;
@@ -28,7 +30,8 @@ use Native\Mobile\Facades\Dialog;
  *   $fieldErrors for the form to show, anything else is a short toast.
  *
  * Either way a 401 (the token was revoked, perhaps from the web app) forgets the token and opens
- * Sign in, exactly once.
+ * Sign in, exactly once. And with the app lock on, all three open the lock screen instead of
+ * running once the fan has been away for ten minutes, even on a screen that stayed open.
  */
 abstract class Screen extends NativeComponent
 {
@@ -66,6 +69,10 @@ abstract class Screen extends NativeComponent
      */
     protected function load(Closure $call): mixed
     {
+        if ($this->lockedOut()) {
+            return null;
+        }
+
         $this->failure = null;
 
         try {
@@ -100,6 +107,10 @@ abstract class Screen extends NativeComponent
      */
     protected function optional(Closure $call): mixed
     {
+        if ($this->lockedOut()) {
+            return null;
+        }
+
         try {
             return $call();
         } catch (Unauthenticated $e) {
@@ -122,6 +133,10 @@ abstract class Screen extends NativeComponent
      */
     protected function act(Closure $call): mixed
     {
+        if ($this->lockedOut()) {
+            return null;
+        }
+
         $this->fieldErrors = [];
 
         try {
@@ -138,6 +153,42 @@ abstract class Screen extends NativeComponent
         }
 
         return null;
+    }
+
+    /** Whether the tab bar steps aside: screens with a box to write in at their foot say yes. */
+    public function hidesTabBar(): bool
+    {
+        return false;
+    }
+
+    /** Whether the app lock covers this screen. Sign in and the lock screen itself say no. */
+    protected function guardedByLock(): bool
+    {
+        return true;
+    }
+
+    /**
+     * The unlocked guard runs only when a screen opens. A screen left open (or the app brought
+     * back after ten minutes) checks here, before it calls the API, and opens the lock screen
+     * instead. Using the app counts as being there, so each call keeps it unlocked.
+     */
+    protected function lockedOut(): bool
+    {
+        if (! $this->guardedByLock()) {
+            return false;
+        }
+
+        $lock = app(AppLock::class);
+
+        if (! $lock->locked()) {
+            $lock->touch();
+
+            return false;
+        }
+
+        $this->replace('/locked');
+
+        return true;
     }
 
     /** "Try again" on the failure panel: the screen loads itself again. */
@@ -198,28 +249,68 @@ abstract class Screen extends NativeComponent
 
     /**
      * Keeps what the fan is writing (a post, a comment) for this account, so a lost connection or
-     * an expired sign-in never loses it. Signing out on purpose flushes the session, drafts too.
+     * an expired sign-in never loses it. Drafts are filed under the fan's handle: a different fan
+     * signing in on the same phone never sees them, and the first fan gets them back. Signing out
+     * on purpose drops them all (dropAllDrafts()).
      *
      * @param  array<string, mixed>  $draft
      */
     protected function keepDraft(string $key, array $draft): void
     {
-        session()->put('koma.drafts.'.$key, ['handle' => session('koma.handle'), 'draft' => $draft]);
+        $shelf = $this->draftShelf();
+
+        if ($shelf !== null) {
+            session()->put($shelf.'.'.$key, $draft);
+        }
     }
 
     /** @return array<string, mixed>|null A draft kept by this account, never another's. */
     protected function draft(string $key): ?array
     {
-        $kept = session('koma.drafts.'.$key);
+        $shelf = $this->draftShelf();
+        $kept = $shelf !== null ? session($shelf.'.'.$key) : null;
 
-        return is_array($kept) && ($kept['handle'] ?? null) === session('koma.handle') && is_array($kept['draft'] ?? null)
-            ? $kept['draft']
-            : null;
+        return is_array($kept) ? $kept : null;
     }
 
     protected function dropDraft(string $key): void
     {
-        session()->forget('koma.drafts.'.$key);
+        $shelf = $this->draftShelf();
+
+        if ($shelf !== null) {
+            session()->forget($shelf.'.'.$key);
+        }
+    }
+
+    /** Signing out: every draft on the phone goes, with the picker's copies of their pictures. */
+    protected function dropAllDrafts(): void
+    {
+        $drafts = session()->pull('koma.drafts');
+
+        if (is_array($drafts)) {
+            array_walk_recursive($drafts, function (mixed $value, int|string $key): void {
+                if ($key === 'path') {
+                    PostCreate::discardCopy($value);
+                }
+            });
+        }
+    }
+
+    /**
+     * Where this fan's drafts are kept in the session, or null with no fan to keep them for. The
+     * handle is hashed because handles may hold dots, which the session reads as nesting.
+     */
+    private function draftShelf(): ?string
+    {
+        $handle = session('koma.handle');
+
+        // Signed in, but the session forgot who (it outlived its lifetime): ask the API once.
+        if ((! is_string($handle) || $handle === '') && $this->tokens()->get() !== null) {
+            $handle = $this->optional(fn () => $this->koma()->me()['me']['handle'] ?? null);
+            session()->put('koma.handle', is_string($handle) && $handle !== '' ? $handle : null);
+        }
+
+        return is_string($handle) && $handle !== '' ? 'koma.drafts.'.hash('sha256', $handle) : null;
     }
 
     private function signedOut(Unauthenticated $e): void

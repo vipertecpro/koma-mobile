@@ -28,8 +28,11 @@ class Me extends Screen
 
     public bool $lockOn = false;
 
-    /** Waiting for the face or finger before the lock goes on. */
+    /** Waiting for the face or finger before the lock goes on or off. */
     public bool $asking = false;
+
+    /** What the face or finger is for: 'on' or 'off'. */
+    public ?string $lockChange = null;
 
     public function mount(): void
     {
@@ -72,7 +75,25 @@ class Me extends Screen
      */
     public function turnLockOn(): void
     {
+        if ($this->lockedOut()) {
+            return;
+        }
+
         $this->asking = true;
+        $this->lockChange = 'on';
+
+        Biometrics::prompt();
+    }
+
+    /** Turning it off asks too, so whoever picks up an unlocked phone can't switch it off. */
+    public function turnLockOff(): void
+    {
+        if ($this->lockedOut()) {
+            return;
+        }
+
+        $this->asking = true;
+        $this->lockChange = 'off';
 
         Biometrics::prompt();
     }
@@ -85,23 +106,30 @@ class Me extends Screen
         }
 
         $this->asking = false;
+        $change = $this->lockChange;
+        $this->lockChange = null;
 
-        if ($success) {
+        if (! $success) {
+            return;
+        }
+
+        if ($change === 'on') {
             app(AppLock::class)->enable();
             $this->lockOn = true;
             $this->say('Koma is locked when you step away for 10 minutes.');
+        } elseif ($change === 'off') {
+            app(AppLock::class)->disable();
+            $this->lockOn = false;
+            $this->say('The app lock is off.');
         }
-    }
-
-    public function turnLockOff(): void
-    {
-        app(AppLock::class)->disable();
-        $this->lockOn = false;
-        $this->say('The app lock is off.');
     }
 
     public function signOut(): void
     {
+        if ($this->lockedOut()) {
+            return;
+        }
+
         try {
             $this->koma()->signOut();
         } catch (ApiFailed) {
@@ -113,6 +141,7 @@ class Me extends Screen
         // The next fan to sign in on this phone starts without this one's lock or reminders.
         app(AppLock::class)->forget();
         app(Reminders::class)->oshi(null, null);
+        $this->dropAllDrafts();
         session()->flush();
 
         $this->replace('/login', ['status' => 'Signed out. See you soon!']);

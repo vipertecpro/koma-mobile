@@ -59,6 +59,13 @@ class AccountTest extends TestCase
         $this->assertNull($this->tokens->get());
     }
 
+    public function test_sign_in_says_why_when_a_401_escaped_a_screen(): void
+    {
+        session()->flash('status', 'You were signed out. Sign in again to carry on.');
+
+        Native::visit('/login')->assertSee('You were signed out. Sign in again to carry on.');
+    }
+
     public function test_me_says_so_when_the_api_cannot_be_reached(): void
     {
         Http::fake(['api.koma.example/*' => Http::failedConnection()]);

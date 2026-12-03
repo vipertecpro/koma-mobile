@@ -8,6 +8,7 @@
                     'http_error' => 'The server answered with HTTP '.($api['status'] ?? '?').'.',
                     'bad_payload' => "The server answered, but not with Koma's API details.",
                     'ca_missing' => 'The CA bundle set in KOMA_API_CA is not on this device.',
+                    'busy' => 'Too many tries from this device. Wait a minute, then check again.',
                 ];
             @endphp
             <column class="w-full px-4 pt-6">
@@ -103,7 +104,7 @@
                 <column class="w-[8] h-[8] rounded-full bg-theme-success" />
                 <column class="flex-1">
                     <text font="sans-semibold" class="text-sm text-theme-on-background">Connected</text>
-                    <text class="text-xs text-theme-on-surface-variant" :max-lines="2">{{ parse_url($api['url'], PHP_URL_HOST) ?: $api['url'] }} · API {{ $api['api'] }} {{ $api['version'] }} · Laravel for Rust {{ $api['laravelRust'] }}</text>
+                    <text class="text-xs text-theme-on-surface-variant" :max-lines="2">{{ implode(' · ', array_filter([parse_url($api['url'], PHP_URL_HOST) ?: $api['url'], trim('API '.$api['api'].' '.$api['version']) === 'API' ? null : trim('API '.$api['api'].' '.$api['version']), $api['laravelRust'] !== '' ? 'Laravel for Rust '.$api['laravelRust'] : null])) }}</text>
                 </column>
                 <button label="Check again" variant="ghost" size="sm" @press="refresh" />
             </row>

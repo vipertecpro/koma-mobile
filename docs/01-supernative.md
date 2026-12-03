@@ -60,8 +60,8 @@ one of the app's screens answers.
 - `load(fn () => ...)` for what the screen shows. On failure it sets `$failure`, and
   `partials/failure.blade.php` draws it in place of the content: offline with "Try again", not
   found, or signed out. Once the screen has shown its content (`$loaded`), a failed refresh keeps
-  it and says why in a toast. **No network or a slow one keeps the last screen, with a clear
-  retry.**
+  it and says why in a toast. Lists of posts and comments, and Home's shelves, keep what they
+  showed the same way. **No network or a slow one keeps the last screen, with a clear retry.**
 - `optional(fn () => ...)` for a panel the screen can do without, such as a rail on Home. It
   returns null on failure and leaves the rest alone.
 - `act(fn () => ...)` for a button press. Field errors land in `$fieldErrors` for the form;
@@ -70,11 +70,14 @@ one of the app's screens answers.
 Whichever is used:
 
 - **Token expiry.** A 401 forgets the token and opens Sign in. Posts and comments keep their
-  drafts with `keepDraft()`, stored with the fan's handle, so the same fan gets them back after
+  drafts with `keepDraft()`, filed under the fan's handle, so the same fan gets them back after
   signing in again and a different fan never sees them. **Writes never vanish:** a draft is kept
-  before it is sent and dropped only when the server has it.
+  before it is sent and dropped only when the server has it. The session lasts 30 days on the
+  phone (`config/session.php`), and if it has forgotten the handle while a token is held, the app
+  asks `/me` once. Signing out drops every draft and deletes the picker's copies of its pictures.
 - **429.** `KomaApi` reads `Retry-After` (clamped to 1 second to 1 hour, 60 if missing), and
-  until then refuses to call the server at all, saying how long to wait.
+  until then refuses to call the server at all, Home's connection check included, saying how long
+  to wait.
 - **An old app against a newer API.** `KomaApi` reads only the fields it needs and checks their
   types; fields it doesn't know are ignored, and a missing optional field leaves its panel out.
   A response of the wrong shape is a `bad_payload` failure, not a crash.
@@ -155,7 +158,8 @@ Native::visit('/@hikari')
 These are the gaps found while building the app. Each has a workaround in place.
 
 - **No bottom bar.** `<bottom-bar>` isn't an element in 4.9, so the comment composer sits at the
-  foot of the screen in a bordered column instead of above the keyboard.
+  foot of the screen in a bordered column instead of above the keyboard. The post's screen and the
+  composer hide the tab bar (`hidesTabBar()`), which would otherwise float over that column.
 - **Swipe actions** work only on `<list-item>` rows directly inside `<list>`. Post cards are custom
   rows, so deleting a post is a button on the post's own screen.
 - **Pull to refresh** on `<list>` (`on-refresh`) is iOS-only. Android uses `<refreshable>` on a
@@ -168,6 +172,11 @@ These are the gaps found while building the app. Each has a workaround in place.
   encoded on the phone with `bacon/bacon-qr-code`, because EDGE can't show the server's SVG.
 - **Local pictures**: the post composer previews picked pictures with a `file://` source, which
   hasn't been checked on a device yet.
+- **The tab highlight follows the path, not the stack.** Where the tab bar shows on a pushed
+  screen, a post opened from Me (`/p/12`) highlights Home, because its path isn't under `/me`.
+- **Changing the theme while the app runs.** `Theme::reset()` doesn't reach screens already
+  drawn and drops the bundled fonts, so `SeriesTheme` merges Koma's own colours back instead.
 
-Not checked on a device yet: whether text follows the phone's text size setting and whether
-anything animates against Reduce Motion (the app adds no animations of its own).
+Dark mode was checked on the iOS Simulator. Not checked yet: Android, Face ID on a device, whether
+text follows the phone's text size setting, and whether anything animates against Reduce Motion
+(the app adds no animations of its own).

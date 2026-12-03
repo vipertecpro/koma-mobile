@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Native\Layouts\AppLayout;
+use App\NativeComponents\Home;
 use App\NativeComponents\PostCreate;
 use App\NativeComponents\PostShow;
 use Illuminate\Http\Client\Request;
@@ -185,6 +187,77 @@ class PostTest extends TestCase
         // Another account signing in on this phone doesn't get it.
         session()->put('koma.handle', 'someone-else');
         Native::test(PostCreate::class)->assertSet('body', '');
+    }
+
+    public function test_the_tabs_step_aside_where_there_is_a_box_to_write_in(): void
+    {
+        $layout = new AppLayout;
+
+        $this->assertNull($layout->tabBar(app(PostShow::class)));
+        $this->assertNull($layout->tabBar(app(PostCreate::class)));
+        $this->assertNotNull($layout->tabBar(app(Home::class)));
+    }
+
+    public function test_a_draft_is_kept_when_the_session_has_forgotten_whose_it_is(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
+            'api.koma.example/api/v1/posts' => Http::response(['message' => 'Unauthenticated.'], 401),
+        ]);
+
+        $this->signIn();
+        session()->forget('koma.handle');
+
+        Native::test(PostCreate::class)->input('body', 'Still here')->tap('Post')->assertReplacedWith('/login');
+
+        $this->signIn();
+        Native::test(PostCreate::class)->assertSet('body', 'Still here');
+    }
+
+    public function test_signing_out_deletes_the_picker_copies_of_unsent_drafts_and_nothing_else(): void
+    {
+        Http::fake([
+            ...$this->noPosts(),
+            'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
+            'api.koma.example/api/v1/tokens/current' => Http::response(null, 204),
+        ]);
+        $picture = $this->picked('beach.jpg');
+        $elsewhere = dirname($this->gallery).'/keep.jpg';
+        File::put($elsewhere, 'not the picker\'s');
+
+        $this->signIn();
+        Native::test(PostCreate::class)
+            ->input('body', 'A day out')
+            ->tap('Add pictures')
+            ->emitNative(MediaSelected::class, ['success' => true, 'files' => [['path' => $picture]], 'count' => 1])
+            ->assertSee('Picture 1');
+
+        // A draft naming a file outside the Gallery folder: signing out leaves that file alone.
+        session()->put('koma.drafts.forged.post', ['pictures' => [['path' => $elsewhere]]]);
+
+        Native::visit('/me')->tap('Sign out')->assertReplacedWith('/login');
+
+        $this->assertFileDoesNotExist($picture);
+        $this->assertFileExists($elsewhere);
+        $this->assertNull(session('koma.drafts'));
+    }
+
+    public function test_a_tap_opens_the_picture_the_card_shows_in_that_place(): void
+    {
+        $post = $this->apiPost(7, covered: false);
+        $post['pictures'] = [
+            ['url' => 'http://elsewhere.example/a.jpg', 'alt' => 'Not over https'],
+            ['url' => '/storage/posts/b.jpg', 'alt' => 'The one shown'],
+        ];
+        Http::fake([
+            'api.koma.example/api/v1/series/starlight-relay/episodes/2/posts*' => Http::response(['posts' => [$post], 'next' => null]),
+            'api.koma.example/api/v1/series/starlight-relay' => Http::response($this->detail()),
+        ]);
+
+        $this->signIn();
+        Native::visit('/series/starlight-relay/episodes/2')
+            ->call('viewPicture', 7, 0)
+            ->assertSet('picture', ['url' => 'https://api.koma.example/storage/posts/b.jpg', 'alt' => 'The one shown']);
     }
 
     public function test_show_anyway_asks_the_api_to_uncover_the_post(): void

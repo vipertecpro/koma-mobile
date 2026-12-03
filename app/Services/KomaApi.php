@@ -30,6 +30,12 @@ class KomaApi
     /** Where the end of a 429's Retry-After is kept, as a Unix time. */
     private const WAIT_KEY = 'koma.api.wait_until';
 
+    /** Seconds a post with pictures may take to upload. */
+    private const UPLOAD_TIMEOUT = 120;
+
+    /** A handle as the server allows it (3 to 30 of a-z, 0-9, "_" and "."), so never "." or "..". */
+    public const HANDLE = '[A-Za-z0-9_.]{3,30}';
+
     public function __construct(private readonly TokenStore $tokens) {}
 
     /**
@@ -42,6 +48,11 @@ class KomaApi
     {
         $url = $this->baseUrl();
 
+        // After a 429 the app doesn't call at all until Retry-After has passed, this check included.
+        if ($this->waitLeft() > 0) {
+            return $this->offline($url, 'busy', 429);
+        }
+
         try {
             $response = $this->request()->get('/api/v1/meta');
         } catch (Unreachable $e) {
@@ -52,25 +63,33 @@ class KomaApi
             return $this->offline($url, 'unreachable');
         }
 
+        if ($response->status() === 429) {
+            $this->tooMany($response);
+
+            return $this->offline($url, 'busy', 429);
+        }
+
         if ($response->failed()) {
             return $this->offline($url, 'http_error', $response->status());
         }
 
         $meta = $response->json();
 
-        foreach (['app', 'api', 'version', 'laravel_rust'] as $key) {
-            if (! is_string($meta[$key] ?? null)) {
-                return $this->offline($url, 'bad_payload', $response->status());
-            }
+        // Koma's API names itself in "app". The version fields are only shown when they're there,
+        // so a newer API that renames one doesn't show every fan as offline.
+        if (! is_array($meta) || ! is_string($meta['app'] ?? null)) {
+            return $this->offline($url, 'bad_payload', $response->status());
         }
+
+        $text = fn (string $key) => is_string($meta[$key] ?? null) ? $meta[$key] : '';
 
         return [
             'online' => true,
             'url' => $url,
-            'app' => $meta['app'],
-            'api' => $meta['api'],
-            'version' => $meta['version'],
-            'laravelRust' => $meta['laravel_rust'],
+            'app' => $text('app'),
+            'api' => $text('api'),
+            'version' => $text('version'),
+            'laravelRust' => $text('laravel_rust'),
         ];
     }
 
@@ -80,7 +99,7 @@ class KomaApi
      *
      * @return array{token: string, user: array<string, mixed>}
      */
-    public function signIn(string $email, string $password, string $deviceName, ?string $code = null): array
+    public function signIn(string $email, #[\SensitiveParameter] string $password, string $deviceName, #[\SensitiveParameter] ?string $code = null): array
     {
         $body = $this->json(fn () => $this->request()->post('/api/v1/tokens', array_filter([
             'email' => $email,
@@ -100,10 +119,12 @@ class KomaApi
      * Revokes the stored token on the server, or $token when given. A token that's already gone
      * counts as done.
      */
-    public function signOut(?string $token = null): void
+    public function signOut(#[\SensitiveParameter] ?string $token = null): void
     {
         try {
-            $this->send(fn () => $this->authorized($token)->delete('/api/v1/tokens/current'));
+            // Revoking is never held back by a 429 wait: a fan signing out must not leave a
+            // working token on the server.
+            $this->send(fn () => $this->authorized($token)->delete('/api/v1/tokens/current'), waitable: false);
         } catch (Unauthenticated) {
             //
         }
@@ -503,7 +524,12 @@ class KomaApi
             $parts[] = ['name' => 'spoiler', 'contents' => '1'];
         }
 
-        return $this->postRecord($this->json(fn () => $this->authorized()->asMultipart()->post('/api/v1/posts', $parts)));
+        // Up to four pictures over mobile data: connect quickly, then give the upload time.
+        return $this->postRecord($this->json(fn () => $this->authorized()
+            ->connectTimeout(config('koma.api.timeout'))
+            ->timeout(self::UPLOAD_TIMEOUT)
+            ->asMultipart()
+            ->post('/api/v1/posts', $parts)));
     }
 
     public function deletePost(int $id): void
@@ -675,7 +701,7 @@ class KomaApi
             ->withOptions(['verify' => $ca]);
     }
 
-    private function authorized(?string $token = null): PendingRequest
+    private function authorized(#[\SensitiveParameter] ?string $token = null): PendingRequest
     {
         $token ??= $this->tokens->get();
 
@@ -689,11 +715,11 @@ class KomaApi
     /**
      * @param  Closure(): Response  $call
      */
-    private function send(Closure $call): Response
+    private function send(Closure $call, bool $waitable = true): Response
     {
         // After a 429, nothing goes to the API until its Retry-After has passed.
-        $wait = (int) session(self::WAIT_KEY, 0) - now()->getTimestamp();
-        if ($wait > 0) {
+        $wait = $this->waitLeft();
+        if ($waitable && $wait > 0) {
             throw new TooManyAttempts($wait);
         }
 
@@ -719,6 +745,12 @@ class KomaApi
             429 => $this->tooMany($response),
             default => new ApiFailed('http_error', $response->status()),
         };
+    }
+
+    /** Seconds left before the API may be called again after a 429, or 0. */
+    private function waitLeft(): int
+    {
+        return max(0, (int) session(self::WAIT_KEY, 0) - now()->getTimestamp());
     }
 
     /** Remembers the rate limiter's wait (60 seconds when it gives none, at most an hour). */
@@ -780,8 +812,8 @@ class KomaApi
     }
 
     /**
-     * The API sends image paths such as "/storage/avatars/1-ab.jpg". The web view isn't on the
-     * API's host, so make them absolute.
+     * The API sends image paths such as "/storage/avatars/1-ab.jpg". Make them absolute, so the
+     * image element loads them from the API's host.
      *
      * @param  array<mixed>  $person
      * @return array<string, mixed>
@@ -817,6 +849,10 @@ class KomaApi
 
     private function userPath(string $handle, ?string $sub = null): string
     {
+        if (preg_match('/^'.self::HANDLE.'$/', $handle) !== 1) {
+            throw new NotFound;
+        }
+
         return '/api/v1/users/'.rawurlencode($handle).($sub ? "/{$sub}" : '');
     }
 

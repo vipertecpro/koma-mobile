@@ -243,6 +243,11 @@ class PostCreate extends Screen
         $this->replace('/p/'.$post['id']);
     }
 
+    public function hidesTabBar(): bool
+    {
+        return true;
+    }
+
     public function render(): View
     {
         return view('native.post-create');
@@ -274,8 +279,16 @@ class PostCreate extends Screen
     /** Deletes the picker's copy of a picture: the fan's photos don't linger in the app. */
     private function forget(string $path): void
     {
-        if ($this->picture($path, '') !== null) {
-            @unlink($path);
+        self::discardCopy($path);
+    }
+
+    /** Deletes a file only if it is one of the picker's copies, in its Gallery folder. */
+    public static function discardCopy(mixed $path): void
+    {
+        $real = is_string($path) && $path !== '' ? realpath($path) : false;
+
+        if ($real !== false && is_file($real) && basename(dirname($real)) === 'Gallery') {
+            @unlink($real);
         }
     }
 

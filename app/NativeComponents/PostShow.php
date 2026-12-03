@@ -268,6 +268,11 @@ class PostShow extends Screen
         $this->say('The comment is deleted.');
     }
 
+    public function hidesTabBar(): bool
+    {
+        return true;
+    }
+
     public function render(): View
     {
         return view('native.post-show', ['post' => $this->posts[0] ?? null]);
@@ -292,8 +297,14 @@ class PostShow extends Screen
     private function loadComments(): void
     {
         $page = $this->optional(fn () => $this->koma()->comments($this->id, null, $this->reveal));
-        $this->comments = $page['comments'] ?? [];
-        $this->olderComments = $page['next'] ?? null;
+
+        // A refresh that fails keeps the comments already showing.
+        if ($page === null) {
+            return;
+        }
+
+        $this->comments = $page['comments'];
+        $this->olderComments = $page['next'];
     }
 
     private function draftKey(): string

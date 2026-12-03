@@ -41,7 +41,7 @@
                             <text class="text-sm text-theme-on-surface-variant">{{ $lockOn ? 'Face ID or fingerprint' : 'Off' }}</text>
                         </column>
                         @if ($lockOn)
-                            <button label="Turn off" variant="ghost" size="sm" @press="turnLockOff" />
+                            <button :label="$asking ? 'Waiting…' : 'Turn off'" variant="ghost" size="sm" :disabled="$asking" @press="turnLockOff" />
                         @else
                             <button :label="$asking ? 'Waiting…' : 'Turn on'" icon="fingerprint" size="sm" :disabled="$asking" @press="turnLockOn" />
                         @endif

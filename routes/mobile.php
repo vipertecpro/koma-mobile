@@ -15,6 +15,7 @@ use App\NativeComponents\PostShow;
 use App\NativeComponents\Profile;
 use App\NativeComponents\SeriesBrowse;
 use App\NativeComponents\SeriesShow;
+use App\Services\KomaApi;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -30,7 +31,7 @@ use Illuminate\Support\Facades\Route;
 | Sign in and the lock screen stand alone.
 */
 
-Route::pattern('handle', '[A-Za-z0-9_.]+');
+Route::pattern('handle', KomaApi::HANDLE);
 Route::pattern('slug', '[A-Za-z0-9-]+');
 Route::pattern('number', '[0-9]{1,5}');
 Route::pattern('post', '[0-9]{1,12}');

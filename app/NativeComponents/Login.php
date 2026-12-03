@@ -34,7 +34,8 @@ class Login extends Screen
 
     public function mount(): void
     {
-        $status = $this->data('status');
+        // From the screen before, or flashed by Unauthenticated::render() when a 401 escaped a screen.
+        $status = $this->data('status') ?? session('status');
         $this->status = is_string($status) ? $status : null;
         $this->server = rtrim((string) config('koma.api.url'), '/');
     }
@@ -92,6 +93,11 @@ class Login extends Screen
         session()->put('koma.handle', $signedIn['user']['handle'] ?? null);
 
         $this->replace($this->pullIntended('/'));
+    }
+
+    protected function guardedByLock(): bool
+    {
+        return false;
     }
 
     public function render(): View

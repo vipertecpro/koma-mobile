@@ -18,8 +18,9 @@ Vite or Node in the app.
 
 ## What the app does
 
-A tab bar switches between Home, Series and Me. Screens pushed from a tab keep the tab bar, and
-you swipe back to leave them.
+A tab bar switches between Home, Series and Me. A screen opened from a tab slides in with a back
+button, and you swipe back to leave it; on iOS the tab bar shows on the three tabs themselves. A
+post's screen and the composer never show it, so it can't cover the box you write in.
 
 - **Sign in**, with two-step sign-in. The token goes into the iOS Keychain or the Android Keystore.
   New to Koma? Sign up on the web first.
@@ -62,13 +63,13 @@ Failed calls become exceptions in `app/Exceptions/Api`, and every screen handles
 - **401**: the app forgets the token and opens Sign in. What the fan was writing is kept for that
   account and comes back after they sign in again.
 - **429**: the app waits as long as the server's `Retry-After` says (1 second to 1 hour) before it
-  calls again, and says how long.
+  calls again, Home's connection check included, and says how long.
 - **404**: "This isn't on Koma" in place of the screen.
 - **422**: the server's messages under the fields they belong to.
 
 Signing out revokes the token on the server (`DELETE /api/v1/tokens/current`), forgets it on the
 phone, turns off the app lock and the 推し's birthday reminder, and clears the session, drafts
-included. The server keeps only a SHA-256 hash of each token.
+included, deleting the picker's copies of their pictures. The server keeps only a SHA-256 hash of each token.
 
 ## On the phone itself
 

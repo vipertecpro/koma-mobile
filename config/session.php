@@ -32,7 +32,8 @@ return [
     |
     */
 
-    'lifetime' => (int) env('SESSION_LIFETIME', 120),
+    // On the phone the session holds drafts and the 429 wait, so it lasts 30 days, not 2 hours.
+    'lifetime' => (int) env('SESSION_LIFETIME', 60 * 24 * 30),
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 

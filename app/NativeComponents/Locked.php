@@ -66,6 +66,11 @@ class Locked extends Screen
         //
     }
 
+    protected function guardedByLock(): bool
+    {
+        return false;
+    }
+
     public function render(): View
     {
         return view('native.locked');

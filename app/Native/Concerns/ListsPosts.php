@@ -2,6 +2,7 @@
 
 namespace App\Native\Concerns;
 
+use App\Native\Ui;
 use Native\Mobile\Attributes\On;
 use Native\Mobile\Events\Alert\ButtonPressed;
 use Native\Mobile\Facades\Dialog;
@@ -34,8 +35,13 @@ trait ListsPosts
     {
         $feed = $this->optional(fn () => $this->fetchPosts(null));
 
-        $this->posts = $feed['posts'] ?? [];
-        $this->older = $feed['next'] ?? null;
+        // A refresh that fails keeps the posts already showing.
+        if ($feed === null) {
+            return;
+        }
+
+        $this->posts = $feed['posts'];
+        $this->older = $feed['next'];
     }
 
     public function olderPosts(): void
@@ -64,10 +70,15 @@ trait ListsPosts
     public function viewPicture(int $post, int $index): void
     {
         $line = collect($this->posts)->firstWhere('id', $post);
-        $picture = is_array($line) ? ($line['pictures'][$index] ?? null) : null;
 
-        $this->picture = is_array($picture) && is_string($picture['url'] ?? null)
-            ? ['url' => $picture['url'], 'alt' => (string) ($picture['alt'] ?? '')]
+        // The same pictures, in the same order, as partials/post-card draws, so a tap opens the one tapped.
+        $pictures = is_array($line) ? Ui::pictures($line) : [];
+        $picture = $pictures[$index] ?? null;
+
+        $url = is_array($picture) ? Ui::image($picture['url'] ?? null) : null;
+
+        $this->picture = $url !== null
+            ? ['url' => $url, 'alt' => is_string($picture['alt'] ?? null) ? $picture['alt'] : '']
             : null;
     }
 
