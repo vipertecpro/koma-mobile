@@ -75,9 +75,11 @@ Whichever is used:
   before it is sent and dropped only when the server has it. The session lasts 30 days on the
   phone (`config/session.php`), and if it has forgotten the handle while a token is held, the app
   asks `/me` once. Signing out drops every draft and deletes the picker's copies of its pictures.
-- **429.** `KomaApi` reads `Retry-After` (clamped to 1 second to 1 hour, 60 if missing), and
-  until then refuses to call the server at all, Home's connection check included, saying how long
-  to wait.
+- **429.** `KomaApi` reads `Retry-After` (clamped to 1 second to a day, 60 if missing) and keeps
+  the wait per bucket, named as in koma's `src/routes/throttles.rs`. Until then it refuses calls
+  to that bucket, saying how long to wait. Reads share the `api` backstop, which every call with
+  a token counts against, so a refused read holds back everything but signing in and out; a
+  refused write (a daily follow or post limit) holds back only that write.
 - **An old app against a newer API.** `KomaApi` reads only the fields it needs and checks their
   types; fields it doesn't know are ignored, and a missing optional field leaves its panel out.
   A response of the wrong shape is a `bad_payload` failure, not a crash.

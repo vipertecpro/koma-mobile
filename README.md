@@ -62,8 +62,14 @@ Failed calls become exceptions in `app/Exceptions/Api`, and every screen handles
   has loaded keeps what it shows and says why in a toast.
 - **401**: the app forgets the token and opens Sign in. What the fan was writing is kept for that
   account and comes back after they sign in again.
-- **429**: the app waits as long as the server's `Retry-After` says (1 second to 1 hour) before it
-  calls again, Home's connection check included, and says how long.
+- **429**: the app waits as long as the server's `Retry-After` says (1 second to a day) and says
+  how long. A refused write holds back only its own bucket (following, posting, stamps…); a
+  refused read means the server's backstop is spent, so every call with the token waits, Home's
+  connection check included.
+- **403 at sign-in**: the email isn't verified yet. The server has emailed a code, so the app
+  says to check the email and finish on the website, and never asks again by itself.
+- **A `setup` token at sign-in**: the account is still in its welcome steps. Until the app has
+  those screens (track G), it revokes the token at once and points the fan to the website.
 - **404**: "This isn't on Koma" in place of the screen.
 - **422**: the server's messages under the fields they belong to.
 

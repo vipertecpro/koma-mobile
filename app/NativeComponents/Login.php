@@ -4,6 +4,7 @@ namespace App\NativeComponents;
 
 use App\Exceptions\Api\ApiFailed;
 use App\Exceptions\Api\InvalidInput;
+use App\Exceptions\Api\Unverified;
 use App\Native\Screen;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
@@ -30,6 +31,14 @@ class Login extends Screen
     /** A line from the screen before, such as "Signed out. See you soon!". */
     public ?string $status = null;
 
+    /**
+     * The account needs a step the app has no screen for yet (verifying the email, or the welcome
+     * steps), so the fan finishes it on the website. Track G brings those screens to the app.
+     *
+     * @var array{message: string, url: string}|null
+     */
+    public ?array $finishOnWeb = null;
+
     public string $server = '';
 
     public function mount(): void
@@ -44,6 +53,7 @@ class Login extends Screen
     {
         $this->fieldErrors = [];
         $this->status = null;
+        $this->finishOnWeb = null;
 
         $validator = Validator::make(
             ['email' => trim($this->email), 'password' => $this->password, 'code' => trim($this->code)],
@@ -72,8 +82,30 @@ class Login extends Screen
             $this->askForCode = $this->askForCode || array_key_exists('code', $e->errors);
 
             return;
+        } catch (Unverified $e) {
+            // The API has just emailed a code. The app never asks again by itself: each sign-in
+            // with this account sends another one.
+            $this->finishOnWeb = [
+                'message' => "{$e->getMessage()} Check your email, then enter the code on the website and sign in here.",
+                'url' => $this->website('/verify'),
+            ];
+
+            return;
         } catch (ApiFailed $e) {
             $this->fieldErrors = ['email' => [$e->getMessage()]];
+
+            return;
+        }
+
+        // A token for an account still in its welcome steps opens nothing but those steps, so
+        // storing it would only bounce the fan back here from Home. Revoke it at once rather
+        // than leave it live on the server for its 24 hours.
+        if ($signedIn['step'] !== 'done') {
+            rescue(fn () => $this->koma()->signOut($signedIn['token']), report: false);
+            $this->finishOnWeb = [
+                'message' => 'Your account is almost ready. Finish setting it up on the website, then sign in here.',
+                'url' => $this->website('/welcome'),
+            ];
 
             return;
         }
@@ -103,6 +135,12 @@ class Login extends Screen
     public function render(): View
     {
         return view('native.login');
+    }
+
+    /** A page on Koma's website, where a fan finishes what the app can't do yet. */
+    private function website(string $path): string
+    {
+        return rtrim((string) config('koma.web.url'), '/').$path;
     }
 
     /** The name the token gets on the server, so a list of signed-in devices can tell them apart. */

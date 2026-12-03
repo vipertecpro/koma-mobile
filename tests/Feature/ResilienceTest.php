@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\Api\TooManyAttempts;
 use App\NativeComponents\Home;
+use App\Services\KomaApi;
+use Closure;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Native\Mobile\Testing\Native;
@@ -157,6 +160,60 @@ class ResilienceTest extends TestCase
         Http::assertSentCount(4);
     }
 
+    public function test_a_429_on_a_write_holds_back_only_that_write_for_as_long_as_it_says(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/users/hikari/follow' => Http::sequence()
+                ->push(['message' => 'Too Many Attempts.'], 429, ['Retry-After' => '18000'])
+                ->push(['following' => true]),
+            'api.koma.example/api/v1/places/3/stamps' => Http::response(['stamped' => true, 'stamps_count' => 1]),
+            'api.koma.example/api/v1/me/card' => Http::response(['card' => ['number' => 'K-0001']]),
+        ]);
+
+        $this->signIn();
+        $koma = app(KomaApi::class);
+
+        // The daily follow limit: five hours, not capped at one.
+        $this->assertSame('Too many tries. Wait 5 hours and try again.', $this->refused(fn () => $koma->follow('hikari')));
+
+        // Reads and other writes carry on; following waits out its own Retry-After.
+        $this->travel(2)->hours();
+        $this->assertSame(['number' => 'K-0001'], $koma->card());
+        $this->assertTrue($koma->stamp(3)['stamped']);
+        $this->assertSame('Too many tries. Wait 3 hours and try again.', $this->refused(fn () => $koma->follow('hikari')));
+        Http::assertSentCount(3);
+
+        $this->travel(3 * 3600 + 1)->seconds();
+        $this->assertTrue($koma->follow('hikari'));
+        Http::assertSentCount(4);
+    }
+
+    public function test_a_429_on_a_read_holds_back_every_call_made_with_the_token(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/me/card' => Http::response(['message' => 'Too Many Attempts.'], 429, ['Retry-After' => '30']),
+            'api.koma.example/api/v1/users/hikari/follow' => Http::response(['following' => true]),
+            'api.koma.example/api/v1/tokens/current' => Http::response(null, 204),
+            'api.koma.example/api/v1/tokens' => Http::response(['token' => 'koma_fresh', 'user' => $this->apiMe()]),
+        ]);
+
+        $this->signIn();
+        $koma = app(KomaApi::class);
+
+        // The API's backstop counts every call with a token, so a refused read means all of them.
+        $this->assertSame('Too many tries. Wait 30 seconds and try again.', $this->refused(fn () => $koma->card()));
+        $this->assertSame('Too many tries. Wait 30 seconds and try again.', $this->refused(fn () => $koma->follow('hikari')));
+        Http::assertSentCount(1);
+
+        // Signing in has its own bucket, and signing out is never held back.
+        $this->assertSame('koma_fresh', $koma->signIn('mika@koma.example', 'secret-password', 'Koma mobile')['token']);
+        $koma->signOut();
+        Http::assertSentCount(3);
+
+        $this->travel(31)->seconds();
+        $this->assertTrue($koma->follow('hikari'));
+    }
+
     public function test_fields_a_newer_api_adds_are_ignored(): void
     {
         Http::fake([
@@ -206,5 +263,17 @@ class ResilienceTest extends TestCase
             'removed' => null,
             'comments_count' => 0,
         ];
+    }
+
+    /** The message a call held back by a 429 gives. */
+    private function refused(Closure $call): string
+    {
+        try {
+            $call();
+        } catch (TooManyAttempts $e) {
+            return $e->getMessage();
+        }
+
+        $this->fail('The call was not held back.');
     }
 }

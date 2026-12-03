@@ -136,6 +136,73 @@ class SignInTest extends TestCase
         Http::assertSent(fn (Request $request) => ! array_key_exists('code', $request->data()));
     }
 
+    public function test_an_account_still_in_its_welcome_steps_is_sent_to_the_website_and_its_token_revoked(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/tokens' => Http::response([
+                'token' => 'koma_setup',
+                'user' => $this->apiMe(),
+                'setup' => ['verified_email' => true, 'onboarded' => false, 'step' => 'welcome'],
+            ]),
+            'api.koma.example/api/v1/tokens/current' => Http::response(null, 204),
+        ]);
+
+        $this->fill(Native::visit('/login'), 'mika@koma.example', 'secret-password')
+            ->press('sign-in')
+            ->assertSet('fieldErrors', [])
+            ->assertSee('Your account is almost ready. Finish setting it up on the website, then sign in here.')
+            ->assertSee('https://koma.example/welcome')
+            ->assertNoNavigation();
+
+        // Not kept as a sign-in, so Home can't bounce the fan back here, and not left live.
+        $this->assertNull($this->tokens->get());
+        $this->assertNull(session('koma.handle'));
+        Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
+            && $request->url() === 'https://api.koma.example/api/v1/tokens/current'
+            && $request->header('Authorization') === ['Bearer koma_setup']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_an_account_that_is_set_up_signs_in_as_usual(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/tokens' => Http::response([
+                'token' => 'koma_full',
+                'user' => $this->apiMe(),
+                'setup' => ['verified_email' => true, 'onboarded' => true, 'step' => 'done'],
+            ]),
+        ]);
+
+        $this->fill(Native::visit('/login'), 'mika@koma.example', 'secret-password')
+            ->press('sign-in')
+            ->assertSet('finishOnWeb', null)
+            ->assertReplacedWith('/');
+
+        $this->assertSame('koma_full', $this->tokens->get());
+    }
+
+    public function test_an_unverified_account_is_told_to_check_its_email_and_nothing_is_retried(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/tokens' => Http::response([
+                'message' => 'Verify your email first: we sent you a new code.',
+                'setup' => ['verified_email' => false, 'onboarded' => false, 'step' => 'verify'],
+            ], 403),
+        ]);
+
+        $this->fill(Native::visit('/login'), 'mika@koma.example', 'secret-password')
+            ->press('sign-in')
+            ->assertSet('fieldErrors', [])
+            ->assertSee('Verify your email first: we sent you a new code. Check your email, then enter the code on the website and sign in here.')
+            ->assertSee('https://koma.example/verify')
+            ->assertDontSee("didn't expect")
+            ->assertNoNavigation();
+
+        $this->assertNull($this->tokens->get());
+        // One request, so one code: the app never asks again on its own.
+        Http::assertSentCount(1);
+    }
+
     public function test_too_many_attempts_says_how_long_to_wait(): void
     {
         Http::fake([

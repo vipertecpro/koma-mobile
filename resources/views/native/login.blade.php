@@ -15,6 +15,13 @@
             </row>
         @endif
 
+        @if ($finishOnWeb)
+            <column class="w-full p-3 rounded-lg bg-theme-surface-variant gap-1" a11y-label="{{ $finishOnWeb['message'] }} {{ $finishOnWeb['url'] }}">
+                <text class="text-sm text-theme-on-surface">{{ $finishOnWeb['message'] }}</text>
+                <text font="sans-bold" class="text-sm text-theme-accent">{{ $finishOnWeb['url'] }}</text>
+            </column>
+        @endif
+
         <column class="w-full gap-4">
             <outlined-text-input
                 ref="email"

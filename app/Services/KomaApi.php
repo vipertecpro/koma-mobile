@@ -8,6 +8,7 @@ use App\Exceptions\Api\NotFound;
 use App\Exceptions\Api\TooManyAttempts;
 use App\Exceptions\Api\Unauthenticated;
 use App\Exceptions\Api\Unreachable;
+use App\Exceptions\Api\Unverified;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -20,15 +21,30 @@ use Illuminate\Support\Facades\Log;
  * goes from the app straight to the API: no browser in between, so no CORS.
  *
  * Every call except status() throws a subclass of ApiFailed when the API can't do what was
- * asked: Unauthenticated (401), NotFound (404), InvalidInput (422), TooManyAttempts (429) or
- * Unreachable. Each one knows how to render itself, so controllers only catch what they handle.
+ * asked: Unauthenticated (401), Unverified (403 from sign-in), NotFound (404), InvalidInput (422),
+ * TooManyAttempts (429) or Unreachable. Each one knows how to render itself, so controllers only
+ * catch what they handle.
  */
 class KomaApi
 {
     private const MENU_KEY = 'koma.browse-menu';
 
-    /** Where the end of a 429's Retry-After is kept, as a Unix time. */
-    private const WAIT_KEY = 'koma.api.wait_until';
+    /** Where each rate-limit bucket's wait ends after a 429, as Unix times keyed by bucket. */
+    private const WAITS_KEY = 'koma.api.waits';
+
+    /**
+     * The bucket reads count against: the API's `api` backstop, which sits behind every call made
+     * with a token. A 429 on a read means the backstop is spent, so every call with a token waits.
+     * A 429 on a write holds back only that write's own bucket (named as in the API's
+     * `src/routes/throttles.rs`), so a fan at their daily follow limit can still read Home.
+     */
+    private const BACKSTOP = 'api';
+
+    /** Signing in has its own bucket, per address, outside the backstop. */
+    private const SIGN_IN = 'api-tokens';
+
+    /** The longest wait kept from a Retry-After: the API's longest window is a day. */
+    private const MAX_WAIT = 86_400;
 
     /** Seconds a post with pictures may take to upload. */
     private const UPLOAD_TIMEOUT = 120;
@@ -48,8 +64,9 @@ class KomaApi
     {
         $url = $this->baseUrl();
 
-        // After a 429 the app doesn't call at all until Retry-After has passed, this check included.
-        if ($this->waitLeft() > 0) {
+        // After a 429 on a read the app doesn't call at all until Retry-After has passed, this
+        // check included.
+        if ($this->waitLeft(self::BACKSTOP) > 0) {
             return $this->offline($url, 'busy', 429);
         }
 
@@ -64,7 +81,7 @@ class KomaApi
         }
 
         if ($response->status() === 429) {
-            $this->tooMany($response);
+            $this->tooMany($response, self::BACKSTOP);
 
             return $this->offline($url, 'busy', 429);
         }
@@ -95,9 +112,13 @@ class KomaApi
 
     /**
      * Trades an email and password (and the authenticator code, for accounts with two-step
-     * sign-in) for a token. A missing or wrong code is an InvalidInput with a "code" error.
+     * sign-in) for a token. A missing or wrong code is an InvalidInput with a "code" error; an
+     * account whose email isn't verified yet is an Unverified, with no token.
      *
-     * @return array{token: string, user: array<string, mixed>}
+     * "step" is the account's setup step: anything but "done" means the token has the `setup`
+     * scope, which opens only the welcome steps, and every other call answers 401.
+     *
+     * @return array{token: string, user: array<string, mixed>, step: string}
      */
     public function signIn(string $email, #[\SensitiveParameter] string $password, string $deviceName, #[\SensitiveParameter] ?string $code = null): array
     {
@@ -106,13 +127,20 @@ class KomaApi
             'password' => $password,
             'device_name' => $deviceName,
             'code' => $code,
-        ], fn ($value) => $value !== null)));
+        ], fn ($value) => $value !== null)), self::SIGN_IN);
 
         if (! is_string($body['token'] ?? null) || ! is_array($body['user'] ?? null)) {
             throw new ApiFailed('bad_payload', 200);
         }
 
-        return ['token' => $body['token'], 'user' => $this->person($body['user'])];
+        // An API from before setup tokens issued only full ones, and sent no "setup".
+        $step = is_array($body['setup'] ?? null) ? ($body['setup']['step'] ?? null) : 'done';
+
+        return [
+            'token' => $body['token'],
+            'user' => $this->person($body['user']),
+            'step' => is_string($step) ? $step : 'unknown',
+        ];
     }
 
     /**
@@ -124,7 +152,7 @@ class KomaApi
         try {
             // Revoking is never held back by a 429 wait: a fan signing out must not leave a
             // working token on the server.
-            $this->send(fn () => $this->authorized($token)->delete('/api/v1/tokens/current'), waitable: false);
+            $this->send(fn () => $this->authorized($token)->delete('/api/v1/tokens/current'), bucket: null);
         } catch (Unauthenticated) {
             //
         }
@@ -159,13 +187,13 @@ class KomaApi
     /** @return bool Whether the signed-in fan now follows them. */
     public function follow(string $handle): bool
     {
-        return (bool) ($this->json(fn () => $this->authorized()->post($this->userPath($handle, 'follow')))['following'] ?? false);
+        return (bool) ($this->json(fn () => $this->authorized()->post($this->userPath($handle, 'follow')), 'follows')['following'] ?? false);
     }
 
     /** @return bool Whether the signed-in fan still follows them. */
     public function unfollow(string $handle): bool
     {
-        return (bool) ($this->json(fn () => $this->authorized()->delete($this->userPath($handle, 'follow')))['following'] ?? false);
+        return (bool) ($this->json(fn () => $this->authorized()->delete($this->userPath($handle, 'follow')), 'follows')['following'] ?? false);
     }
 
     /**
@@ -319,13 +347,13 @@ class KomaApi
      */
     public function chooseOshi(string $slug): array
     {
-        return $this->bonds(fn () => $this->authorized()->put($this->characterPath($slug, 'oshi')));
+        return $this->bonds(fn () => $this->authorized()->put($this->characterPath($slug, 'oshi')), 'oshi');
     }
 
     /** @return array{character: array<string, mixed>, bonds: array<string, mixed>} */
     public function releaseOshi(string $slug): array
     {
-        return $this->bonds(fn () => $this->authorized()->delete($this->characterPath($slug, 'oshi')));
+        return $this->bonds(fn () => $this->authorized()->delete($this->characterPath($slug, 'oshi')), 'oshi');
     }
 
     /**
@@ -336,7 +364,7 @@ class KomaApi
      */
     public function wish(string $slug): array
     {
-        return $this->bonds(fn () => $this->authorized()->post($this->characterPath($slug, 'wishes')));
+        return $this->bonds(fn () => $this->authorized()->post($this->characterPath($slug, 'wishes')), 'wishes');
     }
 
     /**
@@ -347,7 +375,7 @@ class KomaApi
      */
     public function stamp(int $place): array
     {
-        $body = $this->json(fn () => $this->authorized()->post("/api/v1/places/{$place}/stamps"));
+        $body = $this->json(fn () => $this->authorized()->post("/api/v1/places/{$place}/stamps"), 'stamps');
 
         return ['stamped' => (bool) ($body['stamped'] ?? false), 'stamps_count' => (int) ($body['stamps_count'] ?? 0)];
     }
@@ -359,7 +387,7 @@ class KomaApi
      */
     public function unstamp(int $place): array
     {
-        $body = $this->json(fn () => $this->authorized()->delete("/api/v1/places/{$place}/stamps"));
+        $body = $this->json(fn () => $this->authorized()->delete("/api/v1/places/{$place}/stamps"), 'stamps');
 
         return ['stamped' => (bool) ($body['stamped'] ?? false), 'stamps_count' => (int) ($body['stamps_count'] ?? 0)];
     }
@@ -442,7 +470,7 @@ class KomaApi
             'status' => $status,
             'progress' => $progress,
             'score' => $score,
-        ]));
+        ]), 'watchlist');
 
         return $this->expectArray($body, 'entry');
     }
@@ -455,7 +483,7 @@ class KomaApi
      */
     public function markWatched(string $slug, int $number): array
     {
-        $body = $this->json(fn () => $this->authorized()->post($this->seriesPath($slug, "episodes/{$number}/watched")));
+        $body = $this->json(fn () => $this->authorized()->post($this->seriesPath($slug, "episodes/{$number}/watched")), 'watched');
 
         return $this->expectArray($body, 'entry');
     }
@@ -529,12 +557,12 @@ class KomaApi
             ->connectTimeout(config('koma.api.timeout'))
             ->timeout(self::UPLOAD_TIMEOUT)
             ->asMultipart()
-            ->post('/api/v1/posts', $parts)));
+            ->post('/api/v1/posts', $parts), 'posts'));
     }
 
     public function deletePost(int $id): void
     {
-        $this->send(fn () => $this->authorized()->delete("/api/v1/posts/{$id}"));
+        $this->send(fn () => $this->authorized()->delete("/api/v1/posts/{$id}"), 'deletions');
     }
 
     /**
@@ -585,7 +613,7 @@ class KomaApi
         return $this->commentRecord($this->json(fn () => $this->authorized()->post(
             "/api/v1/posts/{$post}/comments",
             ['body' => $body, 'spoiler' => $spoiler],
-        )));
+        ), 'comments'));
     }
 
     /**
@@ -598,13 +626,13 @@ class KomaApi
         return $this->commentRecord($this->json(fn () => $this->authorized()->post(
             "/api/v1/comments/{$comment}/replies",
             ['body' => $body, 'spoiler' => $spoiler],
-        )));
+        ), 'comments'));
     }
 
     /** Deletes the fan's own comment, or one under their post, with its replies. */
     public function deleteComment(int $id): void
     {
-        $this->send(fn () => $this->authorized()->delete("/api/v1/comments/{$id}"));
+        $this->send(fn () => $this->authorized()->delete("/api/v1/comments/{$id}"), 'deletions');
     }
 
     /**
@@ -714,12 +742,14 @@ class KomaApi
 
     /**
      * @param  Closure(): Response  $call
+     * @param  string|null  $bucket  The API's rate-limit bucket the call counts against (reads share
+     *                               the backstop), or null for a call no wait may hold back.
      */
-    private function send(Closure $call, bool $waitable = true): Response
+    private function send(Closure $call, ?string $bucket = self::BACKSTOP): Response
     {
-        // After a 429, nothing goes to the API until its Retry-After has passed.
-        $wait = $this->waitLeft();
-        if ($waitable && $wait > 0) {
+        // After a 429, nothing goes to that bucket until its Retry-After has passed.
+        $wait = $bucket === null ? 0 : $this->waitLeft($bucket);
+        if ($wait > 0) {
             throw new TooManyAttempts($wait);
         }
 
@@ -737,39 +767,79 @@ class KomaApi
 
         throw match ($response->status()) {
             401 => new Unauthenticated,
+            403 => $this->forbidden($response),
             404 => new NotFound,
             422 => new InvalidInput(
                 (string) ($response->json('message') ?? 'The API rejected the request.'),
                 $this->fieldErrors($response->json('errors')),
             ),
-            429 => $this->tooMany($response),
+            // A call no wait holds back (signing out) sits behind the backstop.
+            429 => $this->tooMany($response, $bucket ?? self::BACKSTOP),
             default => new ApiFailed('http_error', $response->status()),
         };
     }
 
-    /** Seconds left before the API may be called again after a 429, or 0. */
-    private function waitLeft(): int
+    /** Sign-in's 403 names the account's setup state; any other 403 is unexpected. */
+    private function forbidden(Response $response): ApiFailed
     {
-        return max(0, (int) session(self::WAIT_KEY, 0) - now()->getTimestamp());
+        $setup = $response->json('setup');
+        $message = $response->json('message');
+
+        if (! is_array($setup)) {
+            return new ApiFailed('http_error', 403);
+        }
+
+        return new Unverified(is_string($message) && $message !== '' ? $message : 'Verify your email first.', $setup);
     }
 
-    /** Remembers the rate limiter's wait (60 seconds when it gives none, at most an hour). */
-    private function tooMany(Response $response): TooManyAttempts
+    /**
+     * Seconds left before $bucket may be called again after a 429, or 0. Every bucket behind the
+     * token guard also waits for the backstop.
+     */
+    private function waitLeft(string $bucket): int
+    {
+        $until = (int) ($this->waits()[$bucket] ?? 0);
+        $left = max(0, $until - now()->getTimestamp());
+
+        if ($bucket !== self::BACKSTOP && $bucket !== self::SIGN_IN) {
+            $left = max($left, $this->waitLeft(self::BACKSTOP));
+        }
+
+        return $left;
+    }
+
+    /**
+     * Remembers the rate limiter's wait for $bucket: Retry-After as given (60 seconds when it gives
+     * none, at most a day), since a daily limit really does last hours.
+     */
+    private function tooMany(Response $response, string $bucket): TooManyAttempts
     {
         $after = $response->header('Retry-After');
-        $seconds = is_numeric($after) ? min(max((int) $after, 1), 3600) : null;
-        session()->put(self::WAIT_KEY, now()->getTimestamp() + ($seconds ?? 60));
+        $seconds = is_numeric($after) ? min(max((int) $after, 1), self::MAX_WAIT) : null;
+        $now = now()->getTimestamp();
+
+        $waits = array_filter($this->waits(), fn ($until) => (int) $until > $now);
+        $waits[$bucket] = $now + ($seconds ?? 60);
+        session()->put(self::WAITS_KEY, $waits);
 
         return new TooManyAttempts($seconds);
+    }
+
+    /** @return array<string, int> */
+    private function waits(): array
+    {
+        $waits = session(self::WAITS_KEY, []);
+
+        return is_array($waits) ? $waits : [];
     }
 
     /**
      * @param  Closure(): Response  $call
      * @return array<string, mixed>
      */
-    private function json(Closure $call): array
+    private function json(Closure $call, string $bucket = self::BACKSTOP): array
     {
-        $response = $this->send($call);
+        $response = $this->send($call, $bucket);
         $body = $response->json();
 
         if (! is_array($body)) {
@@ -870,9 +940,9 @@ class KomaApi
      * @param  Closure(): Response  $call
      * @return array{character: array<string, mixed>, bonds: array<string, mixed>}
      */
-    private function bonds(Closure $call): array
+    private function bonds(Closure $call, string $bucket): array
     {
-        $body = $this->json($call);
+        $body = $this->json($call, $bucket);
 
         return ['character' => $this->expectArray($body, 'character'), 'bonds' => $this->expectArray($body, 'bonds')];
     }
