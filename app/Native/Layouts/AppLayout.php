@@ -4,6 +4,7 @@ namespace App\Native\Layouts;
 
 use App\Native\Brand;
 use App\Native\Screen;
+use App\Native\Unread;
 use Native\Mobile\Edge\Layouts\Builders\NavBar;
 use Native\Mobile\Edge\Layouts\Builders\Tab;
 use Native\Mobile\Edge\Layouts\Builders\TabBar;
@@ -24,7 +25,7 @@ use Native\Mobile\Edge\NativeComponent;
 class AppLayout extends NativeLayout
 {
     /** The three tab roots. A screen at one of these paths has nothing to go back to. */
-    public const TABS = ['/', '/series', '/me'];
+    public const TABS = ['/', '/series', '/messages', '/me'];
 
     public function usesNativeChrome(): bool
     {
@@ -52,6 +53,16 @@ class AppLayout extends NativeLayout
             ->activeColor(Brand::hex((string) Brand::value('accent-fill')))
             ->add(Tab::link('Home', '/', ios: 'house', android: 'home'))
             ->add(Tab::link('Series', '/series', ios: 'play.rectangle.on.rectangle', android: 'video_library'))
+            ->add($this->messagesTab())
             ->add(Tab::link('Me', '/me', ios: 'person.crop.circle', android: 'account_circle'));
+    }
+
+    /** Messages, with the unread count from the last pulse as its badge. */
+    private function messagesTab(): Tab
+    {
+        $tab = Tab::link('Messages', '/messages', ios: 'bubble.left.and.bubble.right', android: 'chat');
+        $badge = Unread::badge();
+
+        return $badge !== null ? $tab->badge($badge) : $tab;
     }
 }

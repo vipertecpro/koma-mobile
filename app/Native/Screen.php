@@ -50,6 +50,9 @@ abstract class Screen extends NativeComponent
     /** The screen has shown its content once. A failed refresh then keeps it, and says so. */
     public bool $loaded = false;
 
+    /** Set while a timer (the pulse) runs the screen's calls, which never count as the fan being there. */
+    protected bool $polling = false;
+
     protected function koma(): KomaApi
     {
         return app(KomaApi::class);
@@ -191,7 +194,9 @@ abstract class Screen extends NativeComponent
         $lock = app(AppLock::class);
 
         if (! $lock->locked()) {
-            $lock->touch();
+            if (! $this->polling) {
+                $lock->touch();
+            }
 
             return false;
         }
@@ -236,12 +241,17 @@ abstract class Screen extends NativeComponent
             return null;
         }
 
+        $polling = $this->polling;
+        $this->polling = true;
+
         try {
             return $call();
         } catch (Unauthenticated $e) {
             $this->signedOut($e);
         } catch (ApiFailed) {
             //
+        } finally {
+            $this->polling = $polling;
         }
 
         return null;

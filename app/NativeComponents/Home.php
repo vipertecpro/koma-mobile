@@ -4,8 +4,10 @@ namespace App\NativeComponents;
 
 use App\Native\Screen;
 use App\Native\Ui;
+use App\Native\Unread;
 use App\Services\Reminders;
 use Illuminate\View\View;
+use Native\Mobile\Attributes\Poll;
 
 /**
  * The first screen. Signed-in fans get a greeting, their 推し, today's featured series, where
@@ -36,6 +38,24 @@ class Home extends Screen
     }
 
     /** Pull to refresh, "Try again" and "Check again". */
+    /**
+     * Keeps the Messages tab's badge current while Home is open: one cheap pulse every 30
+     * seconds, which never counts as the fan being there and never toasts.
+     */
+    #[Poll(30000)]
+    public function pulse(): void
+    {
+        if ($this->tokens()->get() === null) {
+            return;
+        }
+
+        $pulse = $this->quietly(fn () => $this->koma()->pulse());
+
+        if ($pulse !== null) {
+            Unread::remember($pulse['unread']);
+        }
+    }
+
     public function refresh(): void
     {
         $status = $this->koma()->status();
