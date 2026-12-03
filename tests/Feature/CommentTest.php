@@ -86,8 +86,8 @@ class CommentTest extends TestCase
         ]);
 
         $this->signIn()
-            ->post('/p/7/comments/41/replies', ['body' => '@hikari Right?!'])
-            ->assertRedirect('/p/7');
+            ->post('/p/7/comments/41/replies?after=44', ['body' => '@hikari Right?!'])
+            ->assertRedirect('/p/7?thread=40&after=44');
 
         Http::assertSent(fn (Request $request) => $request->url() === 'https://api.koma.example/api/v1/comments/41/replies'
             && $request['body'] === '@hikari Right?!'

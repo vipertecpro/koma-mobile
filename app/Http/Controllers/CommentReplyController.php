@@ -16,8 +16,15 @@ class CommentReplyController extends Controller
             'spoiler' => ['boolean'],
         ]);
 
-        $api->reply($comment, $reply['body'], (bool) ($reply['spoiler'] ?? false));
+        $created = $api->reply($comment, $reply['body'], (bool) ($reply['spoiler'] ?? false));
 
-        return CommentController::backToPost($request, $post);
+        // Reload the thread the reply joined, from the last reply the fan already had, so the new
+        // one shows up under them even in a long thread.
+        return redirect()->route('posts.show', array_filter([
+            'post' => $post,
+            'thread' => $created['parent_id'] ?? $comment,
+            'after' => $request->integer('after') ?: null,
+            'show' => $request->boolean('show') ? 1 : null,
+        ]));
     }
 }
