@@ -92,12 +92,12 @@
     <bottom-sheet :visible="$filtering" @dismiss="closeFilters" detents="medium,large" a11y-label="Filters">
         <scroll-view class="w-full">
             <column class="w-full p-5 gap-5">
-                <text class="text-xl font-bold text-theme-on-surface">Filters</text>
+                <text font="sans-bold" class="text-xl text-theme-on-surface">Filters</text>
 
                 @foreach (['format' => ['Type', $menu['formats']], 'origin' => ['Origin', $menu['origins']]] as $group => [$heading, $options])
                     @if ($options)
                         <column class="w-full gap-2">
-                            <text class="text-sm font-bold text-theme-on-surface-variant">{{ $heading }}</text>
+                            <text font="sans-bold" class="text-sm text-theme-on-surface-variant">{{ $heading }}</text>
                             <row class="w-full gap-2 flex-wrap">
                                 @foreach ($options as $index => $option)
                                     <chip :label="$option['label']" :selected="$draft[$group] === $option['value']" @change="{{ $group === 'format' ? 'pickFormat' : 'pickOrigin' }}({{ (int) $index }})" />
@@ -109,7 +109,7 @@
 
                 @if ($menu['genres'])
                     <column class="w-full gap-2">
-                        <text class="text-sm font-bold text-theme-on-surface-variant">Genre</text>
+                        <text font="sans-bold" class="text-sm text-theme-on-surface-variant">Genre</text>
                         <row class="w-full gap-2 flex-wrap">
                             @foreach ($menu['genres'] as $index => $genre)
                                 <chip :label="$genre" :selected="$draft['genre'] === $genre" @change="pickGenre({{ (int) $index }})" />

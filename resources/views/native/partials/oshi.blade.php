@@ -18,17 +18,17 @@
                 <image :src="$portrait" fit="cover" class="w-[64] h-[80] rounded-xl bg-theme-surface-variant" />
             @else
                 <column class="w-[64] h-[80] rounded-xl bg-[{{ $colour }}] items-center justify-center">
-                    <text class="text-2xl font-bold text-white">推</text>
+                    <text font="sans-bold" class="text-2xl text-white">推</text>
                 </column>
             @endif
             <column class="flex-1 gap-1">
-                <text class="text-xs font-bold text-theme-accent">YOUR 推し</text>
-                <text class="text-base font-bold text-theme-on-surface" :max-lines="1">{{ $character['name'] ?? '' }}</text>
+                <text font="sans-bold" class="text-xs text-theme-accent">YOUR 推し</text>
+                <text font="sans-bold" class="text-base text-theme-on-surface" :max-lines="1">{{ $character['name'] ?? '' }}</text>
                 @if (! empty($character['series']['title']))
                     <text class="text-sm text-theme-on-surface-variant" :max-lines="1">{{ $character['series']['title'] }}</text>
                 @endif
                 @if ($line)
-                    <text class="text-sm font-semibold text-theme-on-surface">{{ $line }}</text>
+                    <text font="sans-semibold" class="text-sm text-theme-on-surface">{{ $line }}</text>
                 @endif
             </column>
             <icon :ios="\App\Native\Ui::sf('chevron_right')" :android="\App\Native\Ui::material('chevron_right')" :size="20" class="text-theme-on-surface-variant" />

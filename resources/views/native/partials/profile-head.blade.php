@@ -13,11 +13,11 @@
                 <image :src="$avatar" fit="cover" class="w-[72] h-[72] rounded-full bg-theme-surface-variant" />
             @else
                 <column class="w-[72] h-[72] rounded-full bg-theme-primary items-center justify-center">
-                    <text class="text-[28] font-bold text-theme-on-primary">{{ $initial }}</text>
+                    <text font="sans-bold" class="text-[28] text-theme-on-primary">{{ $initial }}</text>
                 </column>
             @endif
             <column class="flex-1 gap-1">
-                <text class="text-xl font-bold text-theme-on-background" :max-lines="2">{{ $name }}</text>
+                <text font="sans-bold" class="text-xl text-theme-on-background" :max-lines="2">{{ $name }}</text>
                 <text class="text-sm text-theme-on-surface-variant">{{ '@'.($profile['handle'] ?? '') }}{{ ! empty($profile['pronouns']) ? ' · '.$profile['pronouns'] : '' }}</text>
             </column>
         </row>
@@ -27,13 +27,13 @@
         <row class="gap-5 items-center">
             <pressable @navigate="$followers" a11y-label="{{ number_format((int) ($profile['followers_count'] ?? 0)) }} followers">
                 <row class="gap-1 items-center">
-                    <text class="text-base font-bold text-theme-on-background">{{ number_format((int) ($profile['followers_count'] ?? 0)) }}</text>
+                    <text font="sans-bold" class="text-base text-theme-on-background">{{ number_format((int) ($profile['followers_count'] ?? 0)) }}</text>
                     <text class="text-sm text-theme-on-surface-variant">followers</text>
                 </row>
             </pressable>
             <pressable @navigate="$following" a11y-label="{{ number_format((int) ($profile['following_count'] ?? 0)) }} following">
                 <row class="gap-1 items-center">
-                    <text class="text-base font-bold text-theme-on-background">{{ number_format((int) ($profile['following_count'] ?? 0)) }}</text>
+                    <text font="sans-bold" class="text-base text-theme-on-background">{{ number_format((int) ($profile['following_count'] ?? 0)) }}</text>
                     <text class="text-sm text-theme-on-surface-variant">following</text>
                 </row>
             </pressable>

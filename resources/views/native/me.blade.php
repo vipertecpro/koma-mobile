@@ -18,7 +18,7 @@
             </column>
 
             <column class="w-full px-4 gap-2">
-                <text class="text-sm font-bold text-theme-on-surface-variant">ON THIS PHONE</text>
+                <text font="sans-bold" class="text-sm text-theme-on-surface-variant">ON THIS PHONE</text>
                 <column class="w-full rounded-2xl bg-theme-surface border border-theme-outline">
                     <list-item headline="Reminders" supporting="Your 推し’s birthday, and new episode days" leadingIcon="notifications" />
                     <divider />
@@ -40,7 +40,7 @@
 
             @if ($me)
                 <column class="w-full px-4 gap-2">
-                    <text class="text-sm font-bold text-theme-on-surface-variant">ACCOUNT</text>
+                    <text font="sans-bold" class="text-sm text-theme-on-surface-variant">ACCOUNT</text>
                     <column class="w-full rounded-2xl bg-theme-surface border border-theme-outline">
                         <list-item
                             headline="Email"

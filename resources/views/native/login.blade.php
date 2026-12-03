@@ -4,8 +4,8 @@
         @include('native.partials.wordmark')
 
         <column class="w-full gap-2">
-            <text class="text-[13] font-bold text-theme-accent">おかえり</text>
-            <text class="text-[32] font-bold text-theme-on-background">Sign in</text>
+            <text font="sans-bold" class="text-[13] text-theme-accent">おかえり</text>
+            <text font="sans-bold" class="text-[32] text-theme-on-background">Sign in</text>
             <text class="text-base text-theme-on-surface-variant">Welcome back. Pick up where you left off.</text>
         </column>
 

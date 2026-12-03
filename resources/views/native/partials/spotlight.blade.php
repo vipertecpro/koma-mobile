@@ -16,8 +16,8 @@
             <row class="w-full gap-4 items-start">
                 @include('native.partials.poster', ['series' => $series, 'w' => 96, 'h' => 136])
                 <column class="flex-1 gap-1">
-                    <text class="text-xs font-bold text-theme-accent">FEATURED TODAY</text>
-                    <text class="text-xl font-bold text-theme-on-surface" :max-lines="3">{{ $series['title'] ?? '' }}</text>
+                    <text font="sans-bold" class="text-xs text-theme-accent">FEATURED TODAY</text>
+                    <text font="sans-bold" class="text-xl text-theme-on-surface" :max-lines="3">{{ $series['title'] ?? '' }}</text>
                     @if (! empty($series['title_native']))
                         <text class="text-sm text-theme-on-surface-variant" :max-lines="2">{{ $series['title_native'] }}</text>
                     @endif

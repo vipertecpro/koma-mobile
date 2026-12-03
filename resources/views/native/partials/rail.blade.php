@@ -4,9 +4,9 @@
 --}}
 <column class="w-full gap-3">
     <row class="w-full px-4 items-center">
-        <text class="text-lg font-bold text-theme-on-background">{{ $title }}</text>
+        <text font="sans-bold" class="text-lg text-theme-on-background">{{ $title }}</text>
         @isset($kana)
-            <text class="text-sm font-bold text-theme-accent ml-2">{{ $kana }}</text>
+            <text font="sans-bold" class="text-sm text-theme-accent ml-2">{{ $kana }}</text>
         @endisset
     </row>
     <scroll-view horizontal :shows-indicators="false" class="w-full">

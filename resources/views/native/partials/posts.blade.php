@@ -5,7 +5,7 @@
 @if ($posts === [])
     <column class="w-full px-4">
         <column class="w-full p-5 rounded-2xl bg-theme-surface border border-theme-outline gap-2">
-            <text class="text-base font-bold text-theme-on-surface">{{ $emptyTitle }}</text>
+            <text font="sans-bold" class="text-base text-theme-on-surface">{{ $emptyTitle }}</text>
             <text class="text-sm text-theme-on-surface-variant">{{ $emptyText }}</text>
         </column>
     </column>

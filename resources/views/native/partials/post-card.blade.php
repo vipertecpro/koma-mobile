@@ -26,12 +26,12 @@
                     <image :src="$avatar" fit="cover" class="w-[40] h-[40] rounded-full bg-theme-surface-variant" />
                 @else
                     <column class="w-[40] h-[40] rounded-full bg-theme-secondary items-center justify-center">
-                        <text class="text-base font-bold text-theme-on-secondary">{{ mb_strtoupper(mb_substr($name ?: '?', 0, 1)) }}</text>
+                        <text font="sans-bold" class="text-base text-theme-on-secondary">{{ mb_strtoupper(mb_substr($name ?: '?', 0, 1)) }}</text>
                     </column>
                 @endif
                 <column class="flex-1">
                     <row class="gap-1 items-center">
-                        <text class="text-base font-semibold text-theme-on-surface" :max-lines="1">{{ $name }}</text>
+                        <text font="sans-semibold" class="text-base text-theme-on-surface" :max-lines="1">{{ $name }}</text>
                         @if (! empty($author['verified']))
                             <icon :ios="\App\Native\Ui::sf('verified')" :android="\App\Native\Ui::material('verified')" :size="15" class="text-theme-accent" a11y-label="Verified" />
                         @endif
@@ -59,13 +59,13 @@
             $what = $series ? ($series['title'] ?? '').($episode ? ' episode '.$episode : '') : 'something you may not have seen';
         @endphp
         <column class="w-full p-4 rounded-xl bg-theme-surface-variant border-2 border-[{{ $colour }}] gap-2">
-            <text class="text-xs font-bold text-[{{ $colour }}]">ネタバレ注意</text>
-            <text class="text-base font-bold text-theme-on-surface">Spoiler for {{ $what }}</text>
+            <text font="sans-bold" class="text-xs text-[{{ $colour }}]">ネタバレ注意</text>
+            <text font="sans-bold" class="text-base text-theme-on-surface">Spoiler for {{ $what }}</text>
             <text class="text-sm text-theme-on-surface-variant">{{ $count > 0 ? 'Text and '.($count === 1 ? 'a picture' : $count.' pictures').", covered until you've seen it." : "Covered until you've seen it." }}</text>
             <pressable @navigate="'/p/' . $id, ['show' => true]" a11y-label="Show the spoiler anyway" class="self-start py-1">
                 <row class="gap-1 items-center">
                     <icon :ios="\App\Native\Ui::sf('visibility')" :android="\App\Native\Ui::material('visibility')" :size="16" class="text-theme-accent" />
-                    <text class="text-sm font-semibold text-theme-accent">Show anyway</text>
+                    <text font="sans-semibold" class="text-sm text-theme-accent">Show anyway</text>
                 </row>
             </pressable>
         </column>
@@ -102,7 +102,7 @@
             <spacer />
         @endif
         @if (! empty($post['spoiler']) && empty($post['covered']))
-            <text class="text-xs font-bold text-theme-destructive">SPOILER</text>
+            <text font="sans-bold" class="text-xs text-theme-destructive">SPOILER</text>
         @endif
         @unless ($large)
             <pressable @navigate="'/p/' . $id" a11y-label="{{ $comments }} {{ $comments === 1 ? 'comment' : 'comments' }}" class="py-1 px-2">

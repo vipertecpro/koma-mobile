@@ -10,6 +10,6 @@
     <image :src="$src" fit="cover" class="w-[{{ $w }}] h-[{{ $h }}] rounded-xl bg-theme-surface-variant" />
 @else
     <column class="w-[{{ $w }}] h-[{{ $h }}] rounded-xl p-2 justify-end bg-[{{ $colour }}]">
-        <text class="text-sm font-bold text-white" :max-lines="3">{{ $series['title_native'] ?? $series['title'] ?? '' }}</text>
+        <text font="sans-bold" class="text-sm text-white" :max-lines="3">{{ $series['title_native'] ?? $series['title'] ?? '' }}</text>
     </column>
 @endif

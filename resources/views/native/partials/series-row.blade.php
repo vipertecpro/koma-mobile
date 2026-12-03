@@ -10,13 +10,13 @@
         <row class="w-full gap-3 items-center">
             @include('native.partials.poster', ['series' => $series, 'w' => 60, 'h' => 86])
             <column class="flex-1 gap-1">
-                <text class="text-base font-semibold text-theme-on-background" :max-lines="2">{{ $series['title'] ?? '' }}</text>
+                <text font="sans-semibold" class="text-base text-theme-on-background" :max-lines="2">{{ $series['title'] ?? '' }}</text>
                 @if (! empty($series['title_native']))
                     <text class="text-sm text-theme-on-surface-variant" :max-lines="1">{{ $series['title_native'] }}</text>
                 @endif
                 <row class="gap-2 items-center">
                     @if ($airing)
-                        <text class="text-xs font-bold text-theme-accent">AIRING</text>
+                        <text font="sans-bold" class="text-xs text-theme-accent">AIRING</text>
                     @endif
                     <text class="text-xs text-theme-on-surface-variant" :max-lines="1">{{ $facts }}</text>
                 </row>

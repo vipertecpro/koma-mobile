@@ -20,7 +20,7 @@
                 <progress-bar :value="min($progress / $episodes, 1)" />
             @endif
             <column class="w-full gap-1">
-                <text class="text-sm font-semibold text-theme-on-background" :max-lines="2">{{ $series['title'] ?? '' }}</text>
+                <text font="sans-semibold" class="text-sm text-theme-on-background" :max-lines="2">{{ $series['title'] ?? '' }}</text>
                 <text class="text-xs text-theme-on-surface-variant" :max-lines="1">{{ $line }}</text>
             </column>
         </column>

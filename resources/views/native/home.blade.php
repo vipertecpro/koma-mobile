@@ -22,9 +22,9 @@
             </column>
         @elseif ($signedIn)
             <column class="w-full px-4 gap-1">
-                <text class="text-sm font-bold text-theme-accent">おかえり · Welcome back</text>
+                <text font="sans-bold" class="text-sm text-theme-accent">おかえり · Welcome back</text>
                 @if ($me)
-                    <text class="text-[28] font-bold text-theme-on-background">{{ \App\Native\Ui::firstName($me['name'] ?? '') }}</text>
+                    <text font="sans-bold" class="text-[28] text-theme-on-background">{{ \App\Native\Ui::firstName($me['name'] ?? '') }}</text>
                 @endif
             </column>
 
@@ -65,8 +65,8 @@
                 @if (! empty($discover['born_today']))
                     <column class="w-full gap-3">
                         <row class="w-full px-4 items-center gap-2">
-                            <text class="text-lg font-bold text-theme-on-background">Born today</text>
-                            <text class="text-sm font-bold text-theme-accent">お誕生日</text>
+                            <text font="sans-bold" class="text-lg text-theme-on-background">Born today</text>
+                            <text font="sans-bold" class="text-sm text-theme-accent">お誕生日</text>
                         </row>
                         <scroll-view horizontal :shows-indicators="false" class="w-full">
                             <row class="px-4 gap-3 items-start">
@@ -90,8 +90,8 @@
             @endif
         @else
             <column class="w-full px-6 pt-6 gap-4">
-                <text class="text-sm font-bold text-theme-accent">FOR ANIME FANS</text>
-                <text class="text-[30] font-bold text-theme-on-background">Every series you love, one panel at a time.</text>
+                <text font="sans-bold" class="text-sm text-theme-accent">FOR ANIME FANS</text>
+                <text font="sans-bold" class="text-[30] text-theme-on-background">Every series you love, one panel at a time.</text>
                 <text class="text-base text-theme-on-surface-variant">Koma keeps your place in every series, episode by episode, and keeps spoilers away until you've caught up.</text>
                 <button label="Sign in" size="lg" class="w-full" @press="signIn" />
                 <text class="text-sm text-theme-on-surface-variant">New to Koma? Join on the web first, then sign in here.</text>
@@ -102,7 +102,7 @@
             <row class="w-full px-4 pt-2 items-center gap-3">
                 <column class="w-[8] h-[8] rounded-full bg-theme-success" />
                 <column class="flex-1">
-                    <text class="text-sm font-semibold text-theme-on-background">Connected</text>
+                    <text font="sans-semibold" class="text-sm text-theme-on-background">Connected</text>
                     <text class="text-xs text-theme-on-surface-variant" :max-lines="2">{{ parse_url($api['url'], PHP_URL_HOST) ?: $api['url'] }} · API {{ $api['api'] }} {{ $api['version'] }} · Laravel for Rust {{ $api['laravelRust'] }}</text>
                 </column>
                 <button label="Check again" variant="ghost" size="sm" @press="refresh" />

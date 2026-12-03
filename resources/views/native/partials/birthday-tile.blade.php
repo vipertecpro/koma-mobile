@@ -11,10 +11,10 @@
                 <image :src="$portrait" fit="cover" class="w-[104] h-[130] rounded-xl bg-theme-surface-variant" />
             @else
                 <column class="w-[104] h-[130] rounded-xl bg-[{{ $colour }}] items-center justify-center p-2">
-                    <text class="text-base font-bold text-white text-center" :max-lines="3">{{ $character['name_native'] ?? $character['name'] ?? '' }}</text>
+                    <text font="sans-bold" class="text-base text-white text-center" :max-lines="3">{{ $character['name_native'] ?? $character['name'] ?? '' }}</text>
                 </column>
             @endif
-            <text class="text-sm font-semibold text-theme-on-background" :max-lines="2">{{ $character['name'] ?? '' }}</text>
+            <text font="sans-semibold" class="text-sm text-theme-on-background" :max-lines="2">{{ $character['name'] ?? '' }}</text>
         </column>
     </pressable>
 @endif
