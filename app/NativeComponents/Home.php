@@ -35,7 +35,16 @@ class Home extends Screen
     /** Pull to refresh, "Try again" and "Check again". */
     public function refresh(): void
     {
-        $this->api = $this->koma()->status();
+        $status = $this->koma()->status();
+
+        // Offline on a refresh: keep the shelves the fan was looking at, and say why.
+        if (! $status['online'] && $this->discover !== null && $this->tokens()->get() !== null) {
+            $this->say("Can't reach Koma's server. Check your connection and try again.");
+
+            return;
+        }
+
+        $this->api = $status;
         $this->me = null;
         $this->discover = null;
         $this->signedIn = $this->tokens()->get() !== null;

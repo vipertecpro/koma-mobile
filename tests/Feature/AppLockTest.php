@@ -199,7 +199,7 @@ class AppLockTest extends TestCase
 
     private function fakeMe(): void
     {
-        Http::fake(['api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()])]);
+        Http::fake([...$this->noPosts(), 'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()])]);
     }
 
     private function visitMe()

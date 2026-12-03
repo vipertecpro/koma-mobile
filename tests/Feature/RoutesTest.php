@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\NativeComponents\NotFound;
 use Illuminate\Support\Facades\Route;
+use Native\Mobile\Testing\Native;
 use Tests\TestCase;
 
 /**
@@ -11,8 +13,13 @@ use Tests\TestCase;
  */
 class RoutesTest extends TestCase
 {
-    /** Screens anyone may open: sign in, and Home, which greets guests too. */
-    private const OPEN = ['login', 'locked', 'home'];
+    /** Screens anyone may open: sign in, Home (which greets guests too), and the not-found screen. */
+    private const OPEN = ['login', 'locked', 'home', 'missing'];
+
+    public function test_the_app_opens_on_the_native_home_screen(): void
+    {
+        $this->assertSame('/', config('nativephp.start_url'));
+    }
 
     public function test_every_other_screen_needs_an_account_and_an_unlocked_app(): void
     {
@@ -33,5 +40,14 @@ class RoutesTest extends TestCase
         }
 
         $this->assertGreaterThanOrEqual(5, $checked);
+    }
+
+    public function test_a_path_the_app_has_no_screen_for_says_so(): void
+    {
+        Native::visit('/settings/two-step')
+            ->assertScreen(NotFound::class)
+            ->assertSee('Not in this app')
+            ->tap('Go to Home')
+            ->assertReplacedWith('/');
     }
 }

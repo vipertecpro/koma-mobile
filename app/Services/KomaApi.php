@@ -27,6 +27,9 @@ class KomaApi
 {
     private const MENU_KEY = 'koma.browse-menu';
 
+    /** Where the end of a 429's Retry-After is kept, as a Unix time. */
+    private const WAIT_KEY = 'koma.api.wait_until';
+
     public function __construct(private readonly TokenStore $tokens) {}
 
     /**
@@ -688,6 +691,12 @@ class KomaApi
      */
     private function send(Closure $call): Response
     {
+        // After a 429, nothing goes to the API until its Retry-After has passed.
+        $wait = (int) session(self::WAIT_KEY, 0) - now()->getTimestamp();
+        if ($wait > 0) {
+            throw new TooManyAttempts($wait);
+        }
+
         try {
             $response = $call();
         } catch (ConnectionException $e) {
@@ -707,9 +716,19 @@ class KomaApi
                 (string) ($response->json('message') ?? 'The API rejected the request.'),
                 $this->fieldErrors($response->json('errors')),
             ),
-            429 => new TooManyAttempts(is_numeric($response->header('Retry-After')) ? (int) $response->header('Retry-After') : null),
+            429 => $this->tooMany($response),
             default => new ApiFailed('http_error', $response->status()),
         };
+    }
+
+    /** Remembers the rate limiter's wait (60 seconds when it gives none, at most an hour). */
+    private function tooMany(Response $response): TooManyAttempts
+    {
+        $after = $response->header('Retry-After');
+        $seconds = is_numeric($after) ? min(max((int) $after, 1), 3600) : null;
+        session()->put(self::WAIT_KEY, now()->getTimestamp() + ($seconds ?? 60));
+
+        return new TooManyAttempts($seconds);
     }
 
     /**

@@ -2,16 +2,19 @@
 
 use App\Native\Layouts\AppLayout;
 use App\NativeComponents\CharacterShow;
+use App\NativeComponents\Connections;
 use App\NativeComponents\Episode;
+use App\NativeComponents\FanCard;
 use App\NativeComponents\Home;
 use App\NativeComponents\Locked;
 use App\NativeComponents\Login;
 use App\NativeComponents\Me;
+use App\NativeComponents\NotFound;
 use App\NativeComponents\PostCreate;
 use App\NativeComponents\PostShow;
+use App\NativeComponents\Profile;
 use App\NativeComponents\SeriesBrowse;
 use App\NativeComponents\SeriesShow;
-use App\NativeComponents\WebShell;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -31,6 +34,7 @@ Route::pattern('handle', '[A-Za-z0-9_.]+');
 Route::pattern('slug', '[A-Za-z0-9-]+');
 Route::pattern('number', '[0-9]{1,5}');
 Route::pattern('post', '[0-9]{1,12}');
+Route::pattern('direction', 'followers|following');
 
 Route::native('/login', Login::class)->middleware('signed-out')->name('login');
 Route::native('/locked', Locked::class)->middleware('signed-in')->name('locked');
@@ -45,7 +49,10 @@ Route::nativeGroup(AppLayout::class, function () {
     Route::native('/p/{post}', PostShow::class)->middleware(['signed-in', 'unlocked'])->name('posts.show');
     Route::native('/compose', PostCreate::class)->middleware(['signed-in', 'unlocked'])->name('posts.create');
     Route::native('/me', Me::class)->middleware(['signed-in', 'unlocked'])->name('me');
+    Route::native('/me/card', FanCard::class)->middleware(['signed-in', 'unlocked'])->name('card');
+    Route::native('/@{handle}', Profile::class)->middleware(['signed-in', 'unlocked'])->name('profile');
+    Route::native('/@{handle}/{direction}', Connections::class)->middleware(['signed-in', 'unlocked'])->name('connections');
 });
 
-// The web view the app opened before its screens were native. Removed once every screen is.
-Route::native('/shell', WebShell::class);
+// Anything else: an old link, or a deep link from a newer app. Registered last.
+Route::native('/{missing}', NotFound::class)->where('missing', '.*')->name('missing');

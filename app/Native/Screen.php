@@ -21,7 +21,8 @@ use Native\Mobile\Facades\Dialog;
  *
  * - load() turns a failure into $failure, which the screen's view draws in place of its content
  *   (resources/views/native/partials/failure.blade.php): offline with "Try again", not found,
- *   or signed out with "Sign in".
+ *   or signed out with "Sign in". Once the screen has shown its content, a refresh that can't
+ *   reach the API keeps that content and says why in a toast instead.
  * - act() keeps the screen as it is and says what went wrong: the API's field errors land in
  *   $fieldErrors for the form to show, anything else is a short toast.
  *
@@ -39,6 +40,9 @@ abstract class Screen extends NativeComponent
 
     /** @var array<string, list<string>> The API's messages for each form field it rejected. */
     public array $fieldErrors = [];
+
+    /** The screen has shown its content once. A failed refresh then keeps it, and says so. */
+    public bool $loaded = false;
 
     protected function koma(): KomaApi
     {
@@ -64,13 +68,21 @@ abstract class Screen extends NativeComponent
         $this->failure = null;
 
         try {
-            return $call();
+            $result = $call();
+            $this->loaded = true;
+
+            return $result;
         } catch (Unauthenticated $e) {
             $this->signedOut($e);
         } catch (NotFound $e) {
             $this->failure = ['kind' => 'missing', 'message' => $this->missingMessage(), 'reason' => null];
         } catch (ApiFailed $e) {
-            $this->failure = ['kind' => 'offline', 'message' => $e->getMessage(), 'reason' => $e->reason];
+            if ($this->loaded) {
+                // Offline or slow on a refresh: the last screen stays, with what went wrong.
+                $this->say($e->getMessage());
+            } else {
+                $this->failure = ['kind' => 'offline', 'message' => $e->getMessage(), 'reason' => $e->reason];
+            }
         }
 
         return null;
@@ -160,7 +172,8 @@ abstract class Screen extends NativeComponent
 
     /**
      * Where the fan was going when Sign in or the lock screen stepped in, as a path inside the
-     * app. Only a path that a native screen answers counts; anything else, or nothing, is $default.
+     * app. Only a path that one of the app's screens answers counts (not the not-found screen);
+     * anything else, or nothing, is $default.
      */
     protected function pullIntended(string $default): string
     {
@@ -173,7 +186,7 @@ abstract class Screen extends NativeComponent
 
         $route = rescue(fn () => Route::getRoutes()->match(Request::create($path)), report: false);
 
-        return $route !== null && in_array($route->getName(), ['login', 'locked'], true) === false ? $path : $default;
+        return $route !== null && in_array($route->getName(), ['login', 'locked', 'missing'], true) === false ? $path : $default;
     }
 
     /**

@@ -16,6 +16,7 @@ class AccountTest extends TestCase
     {
         Http::fake([
             ...$this->noPosts(),
+            ...$this->noPosts(),
             'api.koma.example/api/v1/me' => Http::response([
                 'me' => $this->apiMe(['verified_email' => false]),
                 'profile' => $this->apiProfile([
@@ -74,6 +75,7 @@ class AccountTest extends TestCase
     public function test_signing_out_revokes_the_token_on_the_server_and_on_the_device(): void
     {
         Http::fake([
+            ...$this->noPosts(),
             'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
             'api.koma.example/api/v1/tokens/current' => Http::response(null, 204),
         ]);
@@ -94,9 +96,11 @@ class AccountTest extends TestCase
 
     public function test_signing_out_while_offline_still_forgets_the_token(): void
     {
-        Http::fakeSequence('api.koma.example/*')
-            ->push(['me' => $this->apiMe(), 'profile' => $this->apiProfile()])
-            ->pushFailedConnection();
+        Http::fake([
+            ...$this->noPosts(),
+            'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
+            'api.koma.example/api/v1/tokens/current' => Http::failedConnection(),
+        ]);
 
         $this->signIn()->visitMe()->tap('Sign out')->assertReplacedWith('/login');
 
@@ -106,6 +110,7 @@ class AccountTest extends TestCase
     public function test_home_greets_a_signed_in_fan(): void
     {
         Http::fake([
+            ...$this->noPosts(),
             'api.koma.example/api/v1/meta' => Http::response(['app' => 'Koma', 'api' => 'v1', 'version' => '0.1.0', 'laravel_rust' => '0.1.4']),
             'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
             'api.koma.example/api/v1/discover' => Http::response([
@@ -134,6 +139,7 @@ class AccountTest extends TestCase
     public function test_home_still_draws_when_the_shelves_fail(): void
     {
         Http::fake([
+            ...$this->noPosts(),
             'api.koma.example/api/v1/meta' => Http::response(['app' => 'Koma', 'api' => 'v1', 'version' => '0.1.0', 'laravel_rust' => '0.1.4']),
             'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
             'api.koma.example/api/v1/discover' => Http::response(['message' => 'Busy'], 500),
@@ -149,6 +155,7 @@ class AccountTest extends TestCase
     public function test_home_for_guests_has_no_greeting_and_does_not_ask_who_they_are(): void
     {
         Http::fake([
+            ...$this->noPosts(),
             'api.koma.example/api/v1/meta' => Http::response(['app' => 'Koma', 'api' => 'v1', 'version' => '0.1.0', 'laravel_rust' => '0.1.4']),
         ]);
 
@@ -165,6 +172,7 @@ class AccountTest extends TestCase
     public function test_home_sends_a_fan_with_a_revoked_token_to_sign_in(): void
     {
         Http::fake([
+            ...$this->noPosts(),
             'api.koma.example/api/v1/meta' => Http::response(['app' => 'Koma', 'api' => 'v1', 'version' => '0.1.0', 'laravel_rust' => '0.1.4']),
             'api.koma.example/api/v1/me' => Http::response(['message' => 'Unauthenticated.'], 401),
         ]);

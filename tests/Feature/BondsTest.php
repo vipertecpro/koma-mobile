@@ -3,14 +3,17 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\RequireUnlock;
+use App\Native\Qr;
+use App\NativeComponents\FanCard;
 use App\NativeComponents\Me;
 use App\Services\AppLock;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Inertia\Testing\AssertableInertia as Assert;
 use Native\Mobile\Events\Biometric\Completed;
+use Native\Mobile\Events\Scanner\CodeScanned;
 use Native\Mobile\Testing\Native;
+use Native\Mobile\Testing\TestableComponent;
 use Tests\TestCase;
 
 class BondsTest extends TestCase
@@ -18,26 +21,20 @@ class BondsTest extends TestCase
     public function test_a_fan_makes_a_character_their_oshi_and_the_phone_keeps_the_birthday(): void
     {
         Http::fake([
-            'api.koma.example/api/v1/characters/kaguya-shinomiya' => Http::response($this->character(isOshi: false)),
             'api.koma.example/api/v1/characters/kaguya-shinomiya/oshi' => Http::response([
                 'character' => $this->card(),
                 'bonds' => $this->bonds(isOshi: true),
             ]),
+            'api.koma.example/api/v1/characters/kaguya-shinomiya' => Http::response($this->character(isOshi: false)),
         ]);
 
-        $this->signIn()
-            ->get('/characters/kaguya-shinomiya')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('characters/Show')
-                ->where('bonds.is_oshi', false)
-                ->where('bonds.birthday.label', '1 January')
-            );
-
-        $this->from('/characters/kaguya-shinomiya')
-            ->put('/characters/kaguya-shinomiya/oshi')
-            ->assertRedirect('/characters/kaguya-shinomiya')
-            ->assertSessionHas('status', 'Kaguya Shinomiya is your 推し now.');
+        $this->signIn()->visitCharacter()
+            ->assertSee('1 January · in 29 days')
+            ->tap('Make Kaguya your 推し')
+            ->assertSet('bonds.is_oshi', true)
+            ->assertSee('Kaguya is your 推し')
+            ->assertSee('Since December 2026.')
+            ->assertNativeCalled('Dialog.Toast', fn (array $payload) => $payload['message'] === 'Kaguya Shinomiya is your 推し now.');
 
         Http::assertSent(fn (Request $request) => $request->method() === 'PUT'
             && $request->url() === 'https://api.koma.example/api/v1/characters/kaguya-shinomiya/oshi');
@@ -52,9 +49,10 @@ class BondsTest extends TestCase
                 'character' => $this->card(),
                 'bonds' => $this->bonds(isOshi: false),
             ]),
+            'api.koma.example/api/v1/characters/kaguya-shinomiya' => Http::response($this->character(isOshi: true)),
         ]);
 
-        $this->signIn()->delete('/characters/kaguya-shinomiya/oshi')->assertRedirect();
+        $this->signIn()->visitCharacter()->tap('Let go')->assertSet('bonds.is_oshi', false);
 
         Http::assertSent(fn (Request $request) => $request->method() === 'DELETE');
         $this->assertSame([['character' => null, 'birthday' => null]], $this->reminders->oshi);
@@ -62,16 +60,28 @@ class BondsTest extends TestCase
 
     public function test_a_birthday_wish_is_sent_and_any_other_day_is_turned_away(): void
     {
+        $today = $this->character(isOshi: false);
+        $today['bonds']['birthday']['today'] = true;
+        $today['bonds']['wishes'] = ['count' => 41, 'mine' => false];
+        $wished = [...$this->bonds(isOshi: false), 'wishes' => ['count' => 42, 'mine' => true]];
+        $wished['birthday']['today'] = true;
+
         Http::fake([
             'api.koma.example/api/v1/characters/kaguya-shinomiya/wishes' => Http::sequence()
-                ->push(['character' => $this->card(), 'bonds' => $this->bonds(isOshi: false)])
+                ->push(['character' => $this->card(), 'bonds' => $wished])
                 ->push(['message' => 'Invalid', 'errors' => ['character' => ["It isn't their birthday today."]]], 422),
+            'api.koma.example/api/v1/characters/kaguya-shinomiya' => Http::response($today),
         ]);
 
-        $this->signIn()->post('/characters/kaguya-shinomiya/wishes')->assertRedirect()->assertSessionHasNoErrors();
-        $this->post('/characters/kaguya-shinomiya/wishes')
-            ->assertRedirect()
-            ->assertSessionHasErrors(['character' => "It isn't their birthday today."]);
+        $screen = $this->signIn()->visitCharacter()
+            ->assertSee("It's Kaguya's birthday today")
+            ->assertSee('41 fans have wished Kaguya a happy birthday.')
+            ->tap('お誕生日おめでとう!')
+            ->assertSee('42 fans have wished Kaguya a happy birthday.')
+            ->assertSee('You wished Kaguya a happy birthday this year.');
+
+        $screen->call('wish')
+            ->assertNativeCalled('Dialog.Toast', fn (array $payload) => $payload['message'] === "It isn't their birthday today.");
     }
 
     public function test_home_shows_the_oshi_and_todays_birthdays_and_keeps_the_reminder_in_step(): void
@@ -108,56 +118,75 @@ class BondsTest extends TestCase
         $this->assertSame(1, $this->reminders->oshi[0]['birthday']['month']);
     }
 
-    public function test_a_stamp_sends_the_place_and_never_where_the_fan_is(): void
+    public function test_the_fan_card_comes_from_the_api_with_a_code_drawn_on_the_phone(): void
     {
-        Http::fake(['api.koma.example/api/v1/places/5/stamps' => Http::response(['stamped' => true, 'stamps_count' => 4])]);
+        $this->fakeCard();
 
-        $this->signIn()
-            ->from('/series/starlight-relay')
-            ->post('/places/5/stamps', ['latitude' => 35.6, 'longitude' => 139.7])
-            ->assertRedirect('/series/starlight-relay');
+        $screen = $this->signIn()->visitCard()
+            ->assertScreen(FanCard::class)
+            ->assertNavTitle('Fan card')
+            ->assertSee('Mika Hoshino')
+            ->assertSee('No. 000007')
+            ->assertSee('A friend scans this with Koma to open your profile.')
+            ->assertSee('Kaguya Shinomiya')
+            ->assertSee('Completed');
 
-        Http::assertSent(fn (Request $request) => $request->url() === 'https://api.koma.example/api/v1/places/5/stamps'
-            && $request->data() === []);
+        $this->assertSame('kaguya-shinomiya', $screen->get('card')['oshi']['slug']);
+        $this->assertSame(Qr::rows('https://koma.example/@mika'), Qr::rows($screen->get('card')['url']));
     }
 
-    public function test_a_fan_takes_a_stamp_back_out(): void
+    public function test_scanning_a_friends_card_opens_their_profile(): void
     {
-        Http::fake(['api.koma.example/api/v1/places/5/stamps' => Http::response(['stamped' => false, 'stamps_count' => 3])]);
+        $this->fakeCard();
 
-        $this->signIn()
-            ->from('/series/starlight-relay')
-            ->delete('/places/5/stamps')
-            ->assertRedirect('/series/starlight-relay')
-            ->assertSessionHas('status', 'The stamp is out of your book.');
-
-        Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
-            && $request->url() === 'https://api.koma.example/api/v1/places/5/stamps');
+        $this->signIn()->visitCard()
+            ->tap('Scan a friend’s card')
+            ->assertScanRequested("Point at a friend's Koma fan card")
+            ->emitNative(CodeScanned::class, ['data' => 'https://koma.example/@hikari/card', 'format' => 'qr', 'id' => 'fan-card'])
+            ->assertNavigatedTo('/@hikari');
     }
 
-    public function test_the_fan_card_comes_from_the_api(): void
+    public function test_only_a_koma_profile_on_komas_own_site_opens_anything(): void
     {
-        Http::fake([
-            'api.koma.example/api/v1/me/card' => Http::response(['card' => [
-                'profile' => ['name' => 'Mika Hoshino', 'handle' => 'mika', 'avatar_url' => null, 'joined' => 'March 2025'],
-                'oshi' => $this->spotlight(),
-                'number' => 'No. 000007',
-                'url' => 'https://koma.test/@mika',
-                'qr' => '<svg></svg>',
-                'watching' => 3,
-                'completed' => 12,
-                'stamps' => 2,
-            ]]),
-        ]);
+        foreach ([
+            'https://koma.example/@hikari' => 'hikari',
+            'https://KOMA.example/@ren_k.2/' => 'ren_k.2',
+            'http://koma.example/@hikari' => null,
+            'https://koma.example.evil.test/@hikari' => null,
+            'https://evil.test/@hikari' => null,
+            'https://user@koma.example/@hikari' => null,
+            'https://koma.example:8443/@hikari' => null,
+            'https://koma.example/@hikari/../me' => null,
+            'https://koma.example/series/starlight-relay' => null,
+            'javascript:alert(1)' => null,
+            'koma.example/@hikari' => null,
+        ] as $code => $handle) {
+            $this->assertSame($handle, FanCard::handleFrom($code), $code);
+        }
+    }
 
-        $this->signIn()
-            ->get('/me/card')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('FanCard')
-                ->where('card.number', 'No. 000007')
-                ->where('card.oshi.slug', 'kaguya-shinomiya')
-            );
+    public function test_a_code_that_isnt_a_fan_card_is_turned_away(): void
+    {
+        $this->fakeCard();
+
+        $screen = $this->signIn()->visitCard()->tap('Scan a friend’s card');
+        $screen->emitNative(CodeScanned::class, ['data' => 'https://evil.test/@hikari', 'format' => 'qr', 'id' => 'fan-card'])
+            ->assertNoNavigation()
+            ->assertNativeCalled('Dialog.Toast', fn (array $payload) => $payload['message'] === "That isn't a Koma fan card.");
+
+        // A scan this screen didn't ask for is ignored.
+        $screen->emitNative(CodeScanned::class, ['data' => 'https://koma.example/@ren', 'format' => 'qr', 'id' => 'other'])->assertNoNavigation();
+    }
+
+    public function test_scanning_your_own_card_opens_me(): void
+    {
+        $this->fakeCard();
+        session()->put('koma.handle', 'mika');
+
+        $this->signIn()->visitCard()
+            ->tap('Scan a friend’s card')
+            ->emitNative(CodeScanned::class, ['data' => 'https://koma.example/@mika', 'format' => 'qr', 'id' => 'fan-card'])
+            ->assertNavigatedTo('/me');
     }
 
     public function test_the_app_lock_asks_again_after_ten_minutes_away(): void
@@ -193,6 +222,7 @@ class BondsTest extends TestCase
     public function test_signing_out_clears_the_lock_and_the_reminders(): void
     {
         Http::fake([
+            ...$this->noPosts(),
             'api.koma.example/api/v1/me' => Http::response(['me' => $this->apiMe(), 'profile' => $this->apiProfile()]),
             'api.koma.example/api/v1/tokens/current' => Http::response(null, 204),
         ]);
@@ -241,6 +271,32 @@ class BondsTest extends TestCase
             'kind' => 'Human',
             'image_url' => null,
         ];
+    }
+
+    private function visitCharacter(): TestableComponent
+    {
+        return Native::visit('/characters/kaguya-shinomiya');
+    }
+
+    private function visitCard(): TestableComponent
+    {
+        return Native::visit('/me/card');
+    }
+
+    private function fakeCard(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/me/card' => Http::response(['card' => [
+                'profile' => ['name' => 'Mika Hoshino', 'handle' => 'mika', 'avatar_url' => null, 'joined' => 'March 2025'],
+                'oshi' => $this->spotlight(),
+                'number' => 'No. 000007',
+                'url' => 'https://koma.example/@mika',
+                'qr' => '<svg></svg>',
+                'watching' => 3,
+                'completed' => 12,
+                'stamps' => 2,
+            ]]),
+        ]);
     }
 
     /** @return array<string, mixed> */

@@ -3,6 +3,7 @@
 namespace App\NativeComponents;
 
 use App\Exceptions\Api\ApiFailed;
+use App\Native\Concerns\ListsPosts;
 use App\Native\Screen;
 use App\Services\AppLock;
 use App\Services\Reminders;
@@ -12,11 +13,13 @@ use Native\Mobile\Events\Biometric\Completed;
 use Native\Mobile\Facades\Biometrics;
 
 /**
- * The fan's own tab: their profile, their fan card, what's set on this phone (reminders and the
- * app lock), their account, and signing out.
+ * The fan's own tab: their profile, their fan card, their posts, what's set on this phone
+ * (reminders and the app lock), their account, and signing out.
  */
 class Me extends Screen
 {
+    use ListsPosts;
+
     /** @var array<string, mixed>|null */
     public ?array $me = null;
 
@@ -38,6 +41,7 @@ class Me extends Screen
             $this->me = $signedIn['me'];
             $this->profile = $signedIn['profile'];
             session()->put('koma.handle', $this->me['handle'] ?? null);
+            $this->loadPosts();
         }
     }
 
@@ -50,6 +54,16 @@ class Me extends Screen
     public function openCard(): void
     {
         $this->navigate('/me/card');
+    }
+
+    public function compose(): void
+    {
+        $this->navigate('/compose');
+    }
+
+    protected function fetchPosts(?int $before): array
+    {
+        return $this->koma()->userPosts((string) ($this->me['handle'] ?? ''), $before);
     }
 
     /**

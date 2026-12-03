@@ -7,6 +7,10 @@
             @include('native.partials.profile-head', ['profile' => $profile])
 
             <column class="w-full px-4">
+                <button label="Write a post" icon="edit" class="w-full" @press="compose" />
+            </column>
+
+            <column class="w-full px-4">
                 <list-item
                     headline="Your fan card"
                     supporting="Your 推し, your numbers, and a code friends scan to follow you."
@@ -15,6 +19,14 @@
                     containerColor="transparent"
                     @press="openCard"
                 />
+            </column>
+
+            <column class="w-full gap-2">
+                <text font="sans-bold" class="px-4 text-sm text-theme-on-surface-variant">YOUR POSTS</text>
+                @include('native.partials.posts', [
+                    'emptyTitle' => 'Nothing posted yet',
+                    'emptyText' => 'Say what you thought of an episode, or share a picture from a pilgrimage.',
+                ])
             </column>
 
             <column class="w-full px-4 gap-2">

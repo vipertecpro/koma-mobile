@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\NativeComponents\Connections;
+use App\NativeComponents\Profile;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Inertia\Testing\AssertableInertia as Assert;
+use Native\Mobile\Testing\Native;
+use Native\Mobile\Testing\TestableComponent;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
@@ -16,159 +19,139 @@ class ProfileTest extends TestCase
             'api.koma.example/api/v1/users/hikari' => Http::response(['profile' => $this->apiProfile(), 'following' => true]),
         ]);
 
-        $this->signIn('koma_mine')
-            ->get('/@hikari')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Profile')
-                ->where('following', true)
-                ->where('profile.name', 'Hikari Sato')
-                ->where('profile.avatar_url', 'https://api.koma.example/storage/avatars/12-hikari.jpg')
-                ->where('profile.cover_url', 'https://api.koma.example/storage/covers/12-hikari.jpg')
-                ->where('profile.favourite_genres', ['Mecha', 'Slice of life'])
-            );
+        $screen = $this->signIn('koma_mine')->visitProfile()
+            ->assertScreen(Profile::class)
+            ->assertNavTitle('@hikari')
+            ->assertSee('Hikari Sato')
+            ->assertSee('Rewatching Starlight Relay for the fourth time.')
+            ->assertSee('Following')
+            ->assertSee('Mecha')
+            ->assertSee('1,520')
+            ->assertSee('No posts yet');
 
+        $this->assertSame('https://api.koma.example/storage/avatars/12-hikari.jpg', $screen->get('profile')['avatar_url']);
+        $screen->tap('1,520 followers')->assertNavigatedTo('/@hikari/followers');
         Http::assertSent(fn (Request $request) => $request->hasHeader('Authorization', 'Bearer koma_mine'));
     }
 
     public function test_your_own_handle_opens_me(): void
     {
         Http::fake();
+        session()->put('koma.handle', 'mika');
 
-        $this->signIn()
-            ->withSession(['koma.handle' => 'mika'])
-            ->get('/@mika')
-            ->assertRedirect('/me');
+        $this->signIn();
+        Native::visit('/@mika')->assertReplacedWith('/me');
 
         Http::assertNothingSent();
     }
 
-    public function test_an_unknown_or_banned_fan_is_a_404(): void
+    public function test_an_unknown_or_banned_fan_says_so(): void
     {
         Http::fake(['api.koma.example/api/v1/users/nobody' => Http::response(['message' => 'Not Found'], 404)]);
 
-        $this->signIn()
-            ->get('/@nobody')
-            ->assertNotFound()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('NotFound')
-                ->where('handle', 'nobody')
-            );
+        $this->signIn();
+        Native::visit('/@nobody')->assertSee("There's no fan called @nobody on Koma.");
     }
 
-    public function test_follow(): void
+    public function test_follow_and_unfollow(): void
     {
-        Http::fake(['api.koma.example/api/v1/users/hikari/follow' => Http::response(['following' => true])]);
+        Http::fake([
+            ...$this->noPosts(),
+            'api.koma.example/api/v1/users/hikari/follow' => fn (Request $request) => Http::response(['following' => $request->method() === 'POST']),
+            'api.koma.example/api/v1/users/hikari' => Http::response(['profile' => $this->apiProfile(), 'following' => false]),
+        ]);
 
-        $this->signIn('koma_mine')
-            ->from('/@hikari')
-            ->post('/@hikari/follow')
-            ->assertRedirect('/@hikari');
+        $this->signIn('koma_mine')->visitProfile()
+            ->tap('Follow')
+            ->assertSet('following', true)
+            ->assertSee('1,521')
+            ->tap('Following')
+            ->assertSet('following', false)
+            ->assertSee('1,520');
 
         Http::assertSent(fn (Request $request) => $request->method() === 'POST'
             && $request->url() === 'https://api.koma.example/api/v1/users/hikari/follow'
             && $request->hasHeader('Authorization', 'Bearer koma_mine'));
-    }
-
-    public function test_unfollow(): void
-    {
-        Http::fake(['api.koma.example/api/v1/users/hikari/follow' => Http::response(['following' => false])]);
-
-        $this->signIn('koma_mine')
-            ->from('/@hikari')
-            ->delete('/@hikari/follow')
-            ->assertRedirect('/@hikari');
-
         Http::assertSent(fn (Request $request) => $request->method() === 'DELETE'
-            && $request->url() === 'https://api.koma.example/api/v1/users/hikari/follow'
-            && $request->hasHeader('Authorization', 'Bearer koma_mine'));
+            && $request->url() === 'https://api.koma.example/api/v1/users/hikari/follow');
     }
 
     public function test_following_with_a_revoked_token_sends_the_fan_to_sign_in(): void
     {
-        Http::fake(['api.koma.example/api/v1/users/hikari/follow' => Http::response(['message' => 'Unauthenticated.'], 401)]);
+        Http::fake([
+            ...$this->noPosts(),
+            'api.koma.example/api/v1/users/hikari/follow' => Http::response(['message' => 'Unauthenticated.'], 401),
+            'api.koma.example/api/v1/users/hikari' => Http::response(['profile' => $this->apiProfile(), 'following' => false]),
+        ]);
 
-        $this->signIn()
-            ->from('/@hikari')
-            ->post('/@hikari/follow')
-            ->assertRedirect('/login');
+        $this->signIn()->visitProfile()->tap('Follow')->assertReplacedWith('/login');
 
         $this->assertNull($this->tokens->get());
     }
 
-    public function test_following_while_offline_goes_back_with_a_note(): void
-    {
-        Http::fake(['api.koma.example/*' => Http::failedConnection()]);
-
-        $this->signIn()
-            ->from('/@hikari')
-            ->post('/@hikari/follow')
-            ->assertRedirect('/@hikari')
-            ->assertSessionHas('status', "Can't reach Koma's server. Check your connection and try again.");
-    }
-
-    public function test_followers_lists_the_newest_page_and_the_cursor_for_older(): void
+    public function test_following_while_offline_keeps_the_screen_and_says_so(): void
     {
         Http::fake([
-            'api.koma.example/api/v1/users/hikari/followers*' => Http::response([
+            ...$this->noPosts(),
+            'api.koma.example/api/v1/users/hikari/follow' => Http::failedConnection(),
+            'api.koma.example/api/v1/users/hikari' => Http::response(['profile' => $this->apiProfile(), 'following' => false]),
+        ]);
+
+        $this->signIn()->visitProfile()
+            ->tap('Follow')
+            ->assertSet('following', false)
+            ->assertSee('Hikari Sato')
+            ->assertNativeCalled('Dialog.Toast', fn (array $payload) => $payload['message'] === "Can't reach Koma's server. Check your connection and try again.");
+    }
+
+    public function test_followers_lists_the_newest_page_and_more_follow_the_cursor(): void
+    {
+        Http::fake([
+            'api.koma.example/api/v1/users/hikari/followers?before=*' => Http::response([
+                'data' => [$this->apiPerson(1, 'sora')],
+                'next' => null,
+            ]),
+            'api.koma.example/api/v1/users/hikari/followers' => Http::response([
                 'data' => [$this->apiPerson(3, 'ren'), $this->apiPerson(2, 'aoi')],
                 'next' => '2026-11-30T10:00:00Z|2',
             ]),
         ]);
 
-        $this->signIn()
-            ->get('/@hikari/followers')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Connections')
-                ->where('handle', 'hikari')
-                ->where('direction', 'followers')
-                ->has('people', 2)
-                ->where('people.0.handle', 'ren')
-                ->where('next', '2026-11-30T10:00:00Z|2')
-            );
+        $this->signIn();
+        Native::visit('/@hikari/followers')
+            ->assertScreen(Connections::class)
+            ->assertNavTitle('Followers')
+            ->assertSee('@ren')
+            ->assertSee('@aoi')
+            ->assertSee('More')
+            ->call('more')
+            ->assertSee('@sora')
+            ->assertSet('next', null);
 
-        Http::assertSent(fn (Request $request) => $request->url() === 'https://api.koma.example/api/v1/users/hikari/followers');
-    }
-
-    public function test_older_passes_the_cursor_to_the_api(): void
-    {
-        Http::fake([
-            'api.koma.example/api/v1/users/hikari/following*' => Http::response([
-                'data' => [$this->apiPerson(1, 'sora')],
-                'next' => null,
-            ]),
-        ]);
-
-        $this->signIn()
-            ->get('/@hikari/following?before='.urlencode('2026-11-30T10:00:00Z|2'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Connections')
-                ->where('direction', 'following')
-                ->has('people', 1)
-                ->where('next', null)
-            );
-
-        Http::assertSent(fn (Request $request) => str_starts_with($request->url(), 'https://api.koma.example/api/v1/users/hikari/following?')
+        Http::assertSent(fn (Request $request) => str_starts_with($request->url(), 'https://api.koma.example/api/v1/users/hikari/followers?')
             && $request['before'] === '2026-11-30T10:00:00Z|2');
     }
 
-    public function test_lists_of_an_unknown_fan_are_a_404(): void
+    public function test_following_lists_who_they_follow(): void
+    {
+        Http::fake(['api.koma.example/api/v1/users/hikari/following' => Http::response(['data' => [], 'next' => null])]);
+
+        $this->signIn();
+        Native::visit('/@hikari/following')
+            ->assertNavTitle('Following')
+            ->assertSee('@hikari hasn’t followed anyone yet.');
+    }
+
+    public function test_lists_of_an_unknown_fan_say_so(): void
     {
         Http::fake(['api.koma.example/*' => Http::response(['message' => 'Not Found'], 404)]);
 
-        $this->signIn()->get('/@nobody/following')->assertNotFound();
+        $this->signIn();
+        Native::visit('/@nobody/following')->assertSee("There's no fan called @nobody on Koma.");
     }
 
-    public function test_profiles_and_lists_need_an_account(): void
+    private function visitProfile(): TestableComponent
     {
-        Http::fake();
-
-        $this->get('/@hikari')->assertRedirect('/login');
-        $this->get('/@hikari/followers')->assertRedirect('/login');
-        $this->post('/@hikari/follow')->assertRedirect('/login');
-
-        Http::assertNothingSent();
+        return Native::visit('/@hikari');
     }
 }

@@ -28,6 +28,7 @@ abstract class TestCase extends BaseTestCase
         // The same values on every machine, whatever .env says.
         config([
             'koma.api.url' => 'https://api.koma.example',
+            'koma.web.url' => 'https://koma.example',
             'koma.api.ca' => true,
         ]);
 
