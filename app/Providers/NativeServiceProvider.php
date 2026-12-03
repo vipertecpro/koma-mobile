@@ -55,8 +55,8 @@ class NativeServiceProvider extends ServiceProvider
             ScannerServiceProvider::class,
             // Face ID / fingerprint for the app lock.
             BiometricsServiceProvider::class,
+            // Picks up to four pictures for a post (App\NativeComponents\PostCreate).
             CameraServiceProvider::class,
-
         ];
     }
 }

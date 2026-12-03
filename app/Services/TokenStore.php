@@ -12,9 +12,9 @@ use RuntimeException;
  * Where the app keeps the API token it signed in with.
  *
  * On a phone that's NativePHP's SecureStorage: the iOS Keychain or the Android Keystore, so the
- * token survives restarts and never sits in a file or the database. A desktop browser has no
- * SecureStorage, so there the token goes into the Laravel session, encrypted with APP_KEY, and
- * local development works the same way. Tests swap this class for Tests\Fakes\FakeTokenStore.
+ * token survives restarts and never sits in a file or the database. Off a device (artisan on a
+ * Mac) there is no SecureStorage, so the token goes into the Laravel session, encrypted with
+ * APP_KEY. Tests swap this class for Tests\Fakes\FakeTokenStore.
  */
 class TokenStore
 {

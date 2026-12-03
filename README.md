@@ -1,301 +1,183 @@
 # Koma mobile
 
 Koma's phone app for iOS and Android. It is a small Laravel (PHP) app built with
-[NativePHP Mobile](https://nativephp.com/docs/mobile/4) 4.9. NativePHP puts a PHP runtime inside a
-native app, so this Laravel app runs on the phone itself.
+[NativePHP Mobile](https://nativephp.com/docs/mobile/4) 4.9 in **SuperNative** mode. NativePHP puts
+a PHP runtime inside a native app. Each screen is a PHP class with a Blade view, and the phone
+draws it as SwiftUI on iOS and Jetpack Compose on Android. There is no web view, React, Inertia,
+Vite or Node in the app.
 
 **Koma is two repositories:**
 
 | Repository | What it holds |
 |---|---|
-| [vipertecpro/koma](https://github.com/vipertecpro/koma) | The server: the web app, the JSON API this app calls, The Desk, the database, seeders, benchmarks and the [docs](https://github.com/vipertecpro/koma/tree/main/docs). Built with Laravel for Rust. |
-| vipertecpro/koma-mobile (this one) | The phone app. It has no database of its own worth the name: everything a fan sees comes from the server's API. |
+| [vipertecpro/koma](https://github.com/vipertecpro/koma) | The server: the web app, the JSON API this app calls, The Desk, the database, and the [docs](https://github.com/vipertecpro/koma/tree/main/docs), including the [rulebook](https://github.com/vipertecpro/koma/blob/main/docs/rulebook.md). Built with Laravel for Rust. |
+| vipertecpro/koma-mobile (this one) | The phone app. It has no database of its own: everything a fan sees comes from the server's API, `/api/v1`. |
 
-The two apps share one design system, `@koma/ui`. Its tokens, fonts and React components look the
-same in a desktop browser and on a phone. The web repository owns it, and this one keeps a copy in
-[`packages/ui`](packages/ui) (see [The design system](#the-design-system)).
+[docs/01-supernative.md](docs/01-supernative.md) explains how a screen is built, and
+[AGENTS.md](AGENTS.md) lists the rules for working on this repository.
 
-The app now covers milestones M0 to M2, posts and comments:
+## What the app does
 
-- Home: a greeting, and an "API status" panel that shows whether the app can reach Koma's Rust
-  API. Guests see it too, so a phone can check its connection before anyone signs in.
-- Sign in, Me (your own profile and account) and other fans' profiles, with Follow and the
-  followers and following lists.
-- Series: the catalogue with search, a series page with your watchlist entry and its episodes,
-  and an episode page whose discussion stays under the spoiler shield until you've seen it.
-- 推し, birthdays and pilgrimage: make a character your 推し, wish them a happy birthday on the
-  day, see who was born today, stamp the real places a story is set in, and show your fan card.
-- Posts: write one with up to four pictures (each with alt text), tag the series and episode,
-  mark it as a spoiler, and read posts on episode pages, profiles and Me. Covered spoilers open
-  only when you ask.
-- Comments: under each post, comment and reply in threads, mark a comment as a spoiler, and delete
-  your own comments or ones under your posts. Comments load just after the post; spoiler comments
-  stay covered by the same rule as the post.
+A tab bar switches between Home, Series and Me. Screens pushed from a tab keep the tab bar, and
+you swipe back to leave them.
 
-Every screen except Home and Sign in needs a signed-in fan; guests are sent to Sign in. A tab bar
-at the bottom switches between Home, Series and Me. Each later milestone adds its own mobile
-screens here, alongside its web pages in the server repository.
+- **Sign in**, with two-step sign-in. The token goes into the iOS Keychain or the Android Keystore.
+  New to Koma? Sign up on the web first.
+- **Home**: your 推し, a spotlight series, what you're watching, who was born today, and rails of
+  series airing now, popular and highest rated. Guests see whether the app can reach Koma.
+- **Series**: browse and search the catalogue, with lists, filters and A to Z. A series page has
+  your watchlist entry (status, score, episodes watched), the story, its characters, its episodes
+  and its real places, which you can stamp when you are within a kilometre of one.
+- **Episodes**, behind the spoiler shield: the discussion stays covered until you mark the episode
+  as watched, or choose to show one post.
+- **Characters**: make one your 推し, wish them happy birthday on the day, and see the series they
+  appear in and who they appear alongside.
+- **Posts and comments**: write a post with up to four pictures (each with alt text), tag a series
+  and episode, and mark it as a spoiler. Comment and reply in threads, and delete your own.
+- **Profiles**: other fans' profiles and posts, Follow, and the followers and following lists.
+- **Me and your fan card**: your profile and posts, and a QR fan card. Scanning a friend's card
+  opens their profile; only Koma links are followed.
+- **App lock**: optional Face ID or fingerprint after ten minutes away.
 
-## How a screen gets onto the phone
+Every screen except Home and Sign in needs a signed-in fan. A path the app doesn't know shows "Not
+in this app".
 
-NativePHP v4 builds native screens by default: SwiftUI on iOS and Jetpack Compose on Android,
-described in Blade. Koma's screens are Inertia + React instead, so they can reuse `@koma/ui`.
-They run inside a web view that fills the screen.
+## How it talks to the API
 
-1. The app opens on `/shell` (`NATIVEPHP_START_URL`). That is the only native screen,
-   registered in `routes/mobile.php`. Its view, `resources/views/native/web-shell.blade.php`, is a
-   single element:
-
-   ```blade
-   <native:webview php src="/" fullscreen />
-   ```
-
-   `php` means the web view is served by this app's own Laravel runtime, not a website.
-   `fullscreen` lets it reach behind the notch and the home indicator.
-   The `<native:webview>` element comes from the `nativephp/mobile-ui` plugin, which is
-   registered in `app/Providers/NativeServiceProvider.php`.
-2. The web view requests `/`. That is an ordinary route in `routes/web.php`, so the same page
-   also works in a desktop browser.
-3. `HomeController` asks the Rust API for its status and renders the Inertia page `Home`
-   (`resources/js/pages/Home.tsx`).
-
-The shell needs a path of its own. A native route at `/` would answer the web view's request for
-`/` with the native screen again instead of the Inertia page.
-
-NativePHP loads `routes/mobile.php` only on a device, in tests and in `native:*` commands. In a
-desktop browser `/shell` doesn't exist and `/` is the Inertia page.
-
-## How it talks to the Rust API
-
-The PHP side calls the API, server to server. On a phone that PHP runs on the device, so the
-request goes from the phone straight to the API. The web view only ever talks to its own app,
-so there is no cross-origin request and no CORS to configure.
-
-`app/Services/KomaApi.php` calls `GET {KOMA_API_URL}/api/v1/meta`. The Rust app answers:
-
-```json
-{"app":"Koma","api":"v1","version":"0.1.0","laravel_rust":"0.1.4"}
-```
-
-The settings are in `config/koma.php`:
+`app/Services/KomaApi.php` calls the server from PHP on the phone, with the fan's token. Its
+settings are in `config/koma.php`:
 
 | Key | Meaning |
 | --- | --- |
-| `KOMA_API_URL` | The Rust app's base URL. Default `https://koma.test`. |
-| `KOMA_API_CA` | The CA bundle that signs the API's TLS certificate. Locally that is Herd's CA. Leave it empty to use the system's CA store. Certificate checks can't be switched off. |
+| `KOMA_API_URL` | The server's base URL. Default `https://koma.test`. |
+| `KOMA_WEB_URL` | Where Koma's web links point (fan cards). Defaults to `KOMA_API_URL`. |
+| `KOMA_API_CA` | The CA bundle that signs the server's TLS certificate (Herd's CA, locally). Leave it empty to use the system's CA store. Certificate checks can't be switched off. |
 | `KOMA_API_TIMEOUT` | Seconds to wait before showing the app as offline. Default 3. |
 
-If the call fails, the page still renders and says why:
+Failed calls become exceptions in `app/Exceptions/Api`, and every screen handles them the same way
+(`app/Native/Screen.php`):
 
-- `unreachable`: no connection, a TLS failure or a timeout.
-- `http_error`: the API answered with an error status.
-- `bad_payload`: the API answered, but not with the JSON above.
-- `ca_missing`: the `KOMA_API_CA` file doesn't exist on this machine. On a phone that usually
-  means the Mac's Herd path was left in `.env`.
+- **No connection or a slow one**: a screen that has never loaded shows "Try again". A screen that
+  has loaded keeps what it shows and says why in a toast.
+- **401**: the app forgets the token and opens Sign in. What the fan was writing is kept for that
+  account and comes back after they sign in again.
+- **429**: the app waits as long as the server's `Retry-After` says (1 second to 1 hour) before it
+  calls again, and says how long.
+- **404**: "This isn't on Koma" in place of the screen.
+- **422**: the server's messages under the fields they belong to.
 
-"Check again" reloads only the `api` prop with an Inertia partial reload.
+Signing out revokes the token on the server (`DELETE /api/v1/tokens/current`), forgets it on the
+phone, turns off the app lock and the 推し's birthday reminder, and clears the session, drafts
+included. The server keeps only a SHA-256 hash of each token.
 
-Every other call sends the fan's token and turns a failed answer into an exception in
-`app/Exceptions/Api`, which renders itself: a 401 signs the app out and opens Sign in, a 404
-shows "Not found", a 422 puts the API's field errors on the form, a 429 says how long to wait, and
-an unreachable API shows the offline page (or, after a button press, a message on the same page).
+## On the phone itself
 
-## Signing in
+Eight NativePHP plugins are registered in
+[`app/Providers/NativeServiceProvider.php`](app/Providers/NativeServiceProvider.php):
 
-Sign in posts the email and password to `POST /api/v1/tokens`. For an account with two-step
-sign-in on, the API answers with a `code` error, and the form shows a field for the code from the
-fan's authenticator app. The API returns a token named after the device ("Koma for iOS", "Koma for
-Android" or "Koma mobile (browser)"), and the app sends it as a bearer token from then on.
+| Plugin | What Koma does with it | Where |
+|---|---|---|
+| Mobile UI | The EDGE elements every screen is drawn with | `resources/views/native` |
+| Secure storage | The sign-in token and the app lock setting | `app/Services/TokenStore.php`, `AppLock.php` |
+| Local notifications | The 推し's birthday every year at 9:00, and episode days | `app/Services/Reminders.php` |
+| Background tasks | `koma:remind` checks for episodes due soon while the app is closed | `routes/console.php` |
+| Geolocation | One GPS fix to measure the distance to a story's places, on the phone | `app/NativeComponents/SeriesShow.php` |
+| Scanner | Reads a friend's fan card | `app/NativeComponents/FanCard.php` |
+| Biometrics | The app lock | `app/NativeComponents/Locked.php` |
+| Camera | Picks pictures for a post | `app/NativeComponents/PostCreate.php` |
 
-`app/Services/TokenStore.php` decides where the token lives:
+Some of these are paid plugins, installed from NativePHP's plugin repository with your own
+credentials, which Composer keeps in your global `auth.json`. Their licence doesn't allow
+publishing their code, so `vendor/` and `nativephp/` stay out of git.
 
-- On a phone, and in `native:jump`, it goes into NativePHP's SecureStorage: the iOS Keychain or
-  the Android Keystore. It survives restarts and never sits in a file, the session or the
-  database. If the phone refuses to save it, the app revokes the new token and asks the fan to
-  try again.
-- In a desktop browser there is no SecureStorage, so the token goes into the Laravel session,
-  encrypted with `APP_KEY`. A new `APP_KEY` makes old sessions unreadable, which counts as
-  signed out.
+## The look
 
-Signing out revokes the token on the server (`DELETE /api/v1/tokens/current`) and forgets it
-here. When any call comes back 401, for example because the token was revoked from the web app,
-the app forgets the token too and opens Sign in.
-
-The server never stores the token itself.
-[`src/actions/tokens.rs`](https://github.com/vipertecpro/koma/blob/main/src/actions/tokens.rs) creates `koma_` plus 48 random
-characters, hands that to the app once and keeps only its SHA-256 hash; each request is matched
-by hashing the token it carries. Someone who reads the `api_tokens` table, from a leaked backup
-for example, gets hashes that can't be turned back into working tokens. A plain SHA-256 is enough
-here because the tokens are long and random, unlike passwords, so there is nothing to guess.
-
-SecureStorage comes from the `nativephp/mobile-secure-storage` plugin, a paid NativePHP plugin
-installed from `https://plugins.nativephp.com`. `composer install` needs a NativePHP plugin
-licence and the matching Composer credentials for that host. Don't commit those credentials. The
-plugin's licence also doesn't allow publishing its code, which is why `vendor/` and `nativephp/`
-stay out of git.
-
-## The design system
-
-`@koma/ui` lives in the web repository, at
-[`packages/ui`](https://github.com/vipertecpro/koma/tree/main/packages/ui). This repository keeps
-a copy in [`packages/ui`](packages/ui), so it builds on its own; `packages/ui/SYNCED_FROM` names
-the web commit it was copied from. Don't edit the copy: change the original, then copy it over.
-
-`package.json` installs `@koma/ui` from `file:packages/ui`. `.npmrc` sets `install-links=true`,
-so npm copies the package into `node_modules` like a published package and installs its own
-dependencies with it, including the `@fontsource` fonts. The app imports three stylesheets and
-some components:
-
-```ts
-import '@koma/ui/tokens.css';
-import '@koma/ui/fonts.css';
-import '@koma/ui/components.css';
-```
-
-After changing the original, sync it. With the web repository cloned next to this one
-(`../koma`), or anywhere with `KOMA_DIR=/path/to/koma`:
+Koma's colours, type and spacing come from `design/tokens.json` in the koma repository, the one
+file the website and this app both take their look from. This app keeps a copy in
+`resources/brand/tokens.json`, and `config/native-ui.php` builds the NativePHP theme from it. To
+refresh the copy:
 
 ```bash
-npm run ui:sync
+php artisan koma:brand
 ```
 
-That copies `packages/ui` across (`scripts/sync-ui.sh`), reinstalls it (`npm install` alone
-reports "up to date", because the version didn't change), and records the source commit. Commit
-the copy with the change that needs it.
+It reads `../koma`, or `--from=/path/to/koma`, or `KOMA_DIR`. A series page wears that series' own
+colour. The fonts (Geist, Geist Mono, Zen Kaku Gothic New and Shippori Mincho) are bundled in
+`resources/fonts`.
 
-The app doesn't use Tailwind. Its own CSS, `resources/css/app.css`, only lays out the page. The
-colours, fonts and components all come from `@koma/ui`.
+## Run it
 
-## Run it locally in a browser
-
-The app needs a Koma server to talk to. Set one up first by following the
-[web repository's README](https://github.com/vipertecpro/koma#readme). It serves
-`https://koma.test`. Clone both side by side:
-
-```bash
-git clone https://github.com/vipertecpro/koma.git
-git clone https://github.com/vipertecpro/koma-mobile.git
-```
-
-You need PHP 8.5, Composer, Node 22 or newer, and [Herd](https://herd.laravel.com). In
-`koma-mobile`:
+You need PHP 8.5, Composer, Xcode (iOS) or Android Studio (Android), and a Koma server to talk to.
+Set one up by following the [koma README](https://github.com/vipertecpro/koma#readme); it serves
+`https://koma.test`.
 
 ```bash
 composer install
-cp .env.example .env
-php artisan key:generate
-php artisan migrate
-npm install
-npm run build
-herd link koma-mobile
-herd secure koma-mobile
 ```
-
-In `.env`, point `KOMA_API_CA` at Herd's CA so PHP trusts `https://koma.test`:
-
-```dotenv
-KOMA_API_CA="/Users/<you>/Library/Application Support/Herd/config/valet/CA/LaravelValetCASelfSigned.pem"
-```
-
-Start the Rust app in `koma`, then open <https://koma-mobile.test>. The panel
-should say "Connected". Stop the Rust app and press "Check again" to see the offline state.
-Sign in with any fan from the Rust app's seeders, such as `demo@koma.test` (password
-`password`; local seed data only).
-
-For hot reloading while you edit React code, run `npm run dev` next to Herd.
-
-Checks:
 
 ```bash
-php artisan test        # feature tests; API calls are faked with Http::fake
-npm run types:check     # TypeScript
-npm run build           # production assets
+cp .env.example .env
 ```
 
-## Run it on a phone
-
-These steps need Xcode (iOS) or Android Studio (Android). The first command downloads NativePHP's
-PHP binaries and generates the native projects in `nativephp/`, which git ignores. Run it again
-after upgrading `nativephp/mobile`.
+```bash
+php artisan key:generate
+```
 
 ```bash
 php artisan native:install both
 ```
 
-The app ships web-view assets, so build them for the platform before each device build. Then build,
-install and launch:
+`native:install` downloads NativePHP's PHP binaries and generates the native projects in
+`nativephp/`, which git ignores. Run it again after upgrading `nativephp/mobile`. Then build,
+install and launch (or `native:run android`):
 
 ```bash
-npm run build -- --mode=ios
-php artisan native:run ios          # or: native:run android, after npm run build -- --mode=android
+php artisan native:run ios
 ```
 
-`php artisan native:run ios --watch` rebuilds on changes, and `php artisan native:jump` runs the app
-in NativePHP's Jump app without a full build. `./native` is a shortcut for the same commands.
+`php artisan native:watch ios` copies your changes into the running app, and `./native` is a
+shortcut for the `native:*` commands. Sign in with a fan from the server's seeders, such as
+`demo@koma.test` (password `password`; local seed data only).
 
 Things to know:
 
-- A device build changes the asset paths, so run `npm run build` again before you use the app in
-  the browser.
-- `.env` is copied into the app, without the secret keys listed in `config/nativephp.php`. A phone
-  can't reach `koma.test` or read the Mac's Herd CA, so for a device build set `KOMA_API_URL` to an
-  address the phone can reach and leave `KOMA_API_CA` empty.
-- With a real version number, a build installed over an older build with the same
+- `.env` is copied into the app, without the secret keys listed in `config/nativephp.php`. A real
+  phone can't reach `koma.test` or read the Mac's Herd CA, so for a device build set
+  `KOMA_API_URL` to an address the phone can reach and leave `KOMA_API_CA` empty. The iOS
+  Simulator runs on the Mac, so it can.
+- With a real version number, a build installed over an older one with the same
   `NATIVEPHP_APP_VERSION_CODE` keeps the old code. Use `NATIVEPHP_APP_VERSION=DEBUG` while you
   iterate, or raise the version code before each install.
+- The iOS Simulator has no camera, so the fan card scanner needs a real device.
 
 The app ID is `com.vipertecpro.koma`, the version 0.1.0.
 
-## On the phone itself
+## Checks
 
-Five NativePHP plugins carry the parts only a phone can do. They are listed in
-[`app/Providers/NativeServiceProvider.php`](app/Providers/NativeServiceProvider.php), and
-[docs/07](https://github.com/vipertecpro/koma/blob/main/docs/07-oshi-birthdays-and-pilgrimage.md)
-in the web repository explains the design.
+```bash
+vendor/bin/pint --test
+```
 
-| Plugin | What Koma does with it | Where |
-|---|---|---|
-| Local notifications | The 推し's birthday every year at 9:00, and new episode days | `app/Services/Reminders.php` |
-| Background tasks | `koma:remind` checks for episodes due soon while the app is closed | `routes/console.php` |
-| Geolocation | One GPS fix to measure the distance to a story's places, on the phone | `resources/js/components/Bonds.tsx` |
-| Scanner | Reads a friend's fan card and opens their profile (Koma links only) | `resources/js/components/ScanButton.tsx` |
-| Biometrics | The optional app lock, after ten minutes away | `app/Services/AppLock.php`, `resources/js/pages/Locked.tsx` |
+```bash
+php artisan test
+```
 
-The scanner, location and Face ID answer as events in the web view, through NativePHP's
-JavaScript bridge. `package.json` maps `#nativephp` to the bridge in `vendor/`, and
-[`resources/js/nativephp.d.ts`](resources/js/nativephp.d.ts) types the parts Koma uses. The bridge
-loads on first use, and only inside the app (the shared `native` prop), so a desktop browser never
-runs it: there, the location button uses the browser's own location and the scanner and lock stay
-hidden.
+```bash
+php artisan native:validate
+```
 
-The premium plugins install from NativePHP's plugin repository with your own credentials, which
-Composer keeps in your global `auth.json` (never in this repository).
+Pint checks the code style, the tests drive every screen with the API faked by `Http::fake`, and
+`native:validate` checks every screen's EDGE markup. The tests work the way a fan would
+(`Native::visit('/@hikari')->tap('Follow')`) and check the API calls and the
+native calls (toasts, haptics, the scanner) each screen makes.
 
 ## Platform limits
 
-These limits come from NativePHP and the phones themselves. Later milestones design around them.
-
-- Android's web view denies the camera and microphone. NativePHP doesn't grant the web view's
-  permission request yet, so calls and going live on Android need a small custom NativePHP plugin.
-  Until that exists, they stay web-only on Android.
 - There is no CallKit on iOS and no call service on Android. An incoming call can't ring like a
-  phone call. It reaches a closed app as a push notification that opens it.
+  phone call; it reaches a closed app as a push notification.
 - Sockets, calls and camera or microphone capture work only while the app is in the foreground.
-  The phone suspends them in the background.
 - There are no background uploads, so large uploads have to be chunked and resumable.
-- The iOS Simulator has no camera. Calls and the fan card scanner need a real device.
 - iOS runs background tasks when it chooses (often overnight, never in Low Power Mode), so an
-  episode reminder can be set late on iOS. Android runs them about every six hours.
-
-## What later milestones add
-
-- M1 and M2 are here: accounts, profiles and follows, then the series catalogue, watchlists and
-  the spoiler shield. Editing your profile still happens on the web.
-- M3: the feed and posts, and the episode discussions behind the spoiler shield.
-- M3 also brings push notifications through Firebase, for what only a server knows (replies,
-  new followers). The reminders here stay on the phone.
-- M4, messages: chats.
-- M5, calls: iOS calls and the Android camera and microphone plugin.
-- M6 to M10: reels and stories, live streams, clubs, events, the market, search and settings.
-  Deep links such as `/p/{id}` and `/@handle` open the app.
-- M11, launch: store builds for the App Store and Google Play.
+  episode reminder can arrive late on iOS. Android runs them about every six hours.
+- What NativePHP's EDGE elements can't do yet is listed in
+  [docs/01-supernative.md](docs/01-supernative.md#what-edge-cant-do-yet).
